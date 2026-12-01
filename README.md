@@ -243,9 +243,10 @@ one asset-URL helper of these packages.
 * Each user's fetched page is kept apart from every other user's.
 * The sync bar escapes every item name and error message before it shows
   them, so a product name from another service cannot run script.
-* `Inbox` refuses a table or column name that is not a plain identifier, and
-  every value goes through `$wpdb->prepare()`; one delivery, retried at once,
-  is processed once.
+* `Inbox` binds every table and column name with `%i` and every value with
+  `$wpdb->prepare()`. Its table and key name must also be plain identifiers,
+  because `schema()` (for `dbDelta()`) and `$wpdb->update()` take them
+  unbound. One delivery, retried at once, is processed once.
 
 ## Layout
 

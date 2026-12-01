@@ -106,7 +106,7 @@ class Jobs_Test_Wpdb {
 		$index = 0;
 
 		return preg_replace_callback(
-			'/%(%|d|s|f)/',
+			'/%(%|d|s|f|i)/',
 			function ( array $match ) use ( &$args, &$index ) {
 				if ( '%' === $match[1] ) {
 					return '%';
@@ -117,6 +117,8 @@ class Jobs_Test_Wpdb {
 				return match ( $match[1] ) {
 					'd'     => (string) (int) $value,
 					'f'     => (string) (float) $value,
+					// As core's quote_identifier(): backticks, and one inside doubled.
+					'i'     => '`' . str_replace( '`', '``', (string) $value ) . '`',
 					default => $this->pdo->quote( (string) $value ),
 				};
 			},

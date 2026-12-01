@@ -146,9 +146,6 @@ final class Inbox {
 	 *                                     the event is first seen.
 	 *
 	 * @return Claim Only an Owned claim may run the handler.
-	 *
-	 * @throws InvalidArgumentException On a field name that is not a plain
-	 *                                  identifier.
 	 */
 	public function claim( string $id, array $fields = [] ): Claim {
 		$now = Clock::time();
@@ -160,12 +157,15 @@ final class Inbox {
 			'date_claimed' => $now,
 		] + $fields;
 
-		$columns      = implode( ', ', array_map( [ self::class, 'identifier' ], array_keys( $row ) ) );
+		// Every name is bound with %i, as each value is with %s: a field of
+		// your own called `order` or `key` is quoted rather than a syntax
+		// error, and a name from somewhere untrusted cannot become SQL.
+		$columns      = implode( ', ', array_fill( 0, count( $row ), '%i' ) );
 		$placeholders = implode( ', ', array_fill( 0, count( $row ), '%s' ) );
 
 		// The insert is the claim: the unique index lets one delivery in.
 		$first = $this->db->query(
-			$this->db->prepare( "INSERT IGNORE INTO {$this->table} ({$columns}) VALUES ({$placeholders})", ...array_values( $row ) )
+			$this->db->prepare( "INSERT IGNORE INTO %i ({$columns}) VALUES ({$placeholders})", $this->table, ...array_keys( $row ), ...array_values( $row ) )
 		);
 
 		if ( 1 === (int) $first ) {
@@ -174,12 +174,14 @@ final class Inbox {
 
 		$taken = $this->db->query(
 			$this->db->prepare(
-				"UPDATE {$this->table}
+				"UPDATE %i
 				    SET status = 'pending', attempts = attempts + 1, date_claimed = %d, last_error = NULL
-				  WHERE {$this->key} = %s
+				  WHERE %i = %s
 				    AND ( status = 'failed'
 				          OR ( status = 'pending' AND COALESCE( date_claimed, date_created ) < %d ) )",
+				$this->table,
 				$now,
+				$this->key,
 				$id,
 				$now - $this->stale_after
 			)
@@ -189,7 +191,7 @@ final class Inbox {
 			return Claim::Owned;
 		}
 
-		$status = $this->db->get_var( $this->db->prepare( "SELECT status FROM {$this->table} WHERE {$this->key} = %s", $id ) );
+		$status = $this->db->get_var( $this->db->prepare( 'SELECT status FROM %i WHERE %i = %s', $this->table, $this->key, $id ) );
 
 		return 'done' === $status ? Claim::Done : Claim::Busy;
 	}
@@ -255,9 +257,11 @@ final class Inbox {
 	/**
 	 * A name that is safe to put in SQL as it stands.
 	 *
-	 * Table and column names are interpolated -- identifiers cannot be
-	 * bound -- so they are checked once, and anything else throws rather
-	 * than guess.
+	 * The queries here bind the table and the key with %i, but two places
+	 * cannot: schema() writes them into the CREATE TABLE that dbDelta()
+	 * parses, and $wpdb->update() wraps a column name in backticks without
+	 * escaping any inside it. So the two are checked once, when the inbox
+	 * is made, and anything else throws rather than guess.
 	 *
 	 * @param string $name The table or column name.
 	 *

@@ -38,6 +38,7 @@ final class InboxTest extends TestCase {
 				id INTEGER PRIMARY KEY AUTOINCREMENT,
 				event_id TEXT NOT NULL UNIQUE,
 				type TEXT,
+				"order" TEXT,
 				status TEXT NOT NULL DEFAULT "pending",
 				attempts INTEGER NOT NULL DEFAULT 1,
 				last_error TEXT,
@@ -160,12 +161,33 @@ final class InboxTest extends TestCase {
 	}
 
 	/**
-	 * A field name that could not be put in SQL is refused.
+	 * A field is bound as a name with %i, so one called `order` -- a word
+	 * SQL keeps for itself -- is written like any other.
 	 */
-	public function test_a_field_name_must_be_plain(): void {
+	public function test_a_field_named_like_a_keyword_is_written(): void {
+		$this->assertSame( Claim::Owned, $this->inbox()->claim( 'evt_1', [ 'order' => 'ord_9' ] ) );
+		$this->assertSame( 'ord_9', $this->row( 'evt_1' )['order'] );
+	}
+
+	/**
+	 * A field name made of SQL is only ever a name: no column has it, so
+	 * nothing is claimed, and nothing it says is run.
+	 */
+	public function test_a_field_name_cannot_become_sql(): void {
+		$claim = $this->inbox()->claim( 'evt_1', [ 'type`) VALUES (1); DROP TABLE wp_events; --' => 'x' ] );
+
+		$this->assertNotSame( Claim::Owned, $claim );
+		$this->assertSame( '0', (string) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_events' ), 'The table is still there.' );
+	}
+
+	/**
+	 * A table or key name dbDelta() and $wpdb->update() would be given
+	 * unbound is refused when the inbox is made.
+	 */
+	public function test_a_table_or_key_name_must_be_plain(): void {
 		$this->expectException( InvalidArgumentException::class );
 
-		$this->inbox()->claim( 'evt_1', [ 'type) VALUES (1); --' => 'x' ] );
+		new Inbox( 'wp_events', 'event_id`=1; --' );
 	}
 
 	/**
