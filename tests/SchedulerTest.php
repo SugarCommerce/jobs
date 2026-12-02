@@ -204,6 +204,38 @@ final class SchedulerTest extends TestCase {
 	}
 
 	/**
+	 * A wait the other end asked for is waited exactly, a date or seconds.
+	 */
+	public function test_a_retry_after_is_waited_exactly(): void {
+		$queue = Scheduler::group( 'myplugin', [ 'retry' => [ 60, 300, 900 ] ] );
+		$error = new \WP_Error( 'rate_limit', 'Slow down', [ 'status' => 429, 'retry_after' => '120' ] );
+
+		$this->assertTrue( $queue->failed( 'myplugin_sync', 12, 1, $error ) );
+		$this->assertSame( time() + 120, $this->queued()[0]['timestamp'] );
+
+		$this->assertSame( 30, Retry::retry_after( [ 'retry_after' => 30 ] ) );
+		$this->assertNull( Retry::retry_after( [ 'retry_after' => 0 ] ) );
+		$this->assertNull( Retry::retry_after( [ 'status' => 429 ] ) );
+		$this->assertEqualsWithDelta( 90, (int) Retry::retry_after( [ 'retry_after' => gmdate( 'D, d M Y H:i:s \G\M\T', time() + 90 ) ] ), 2 );
+		$this->assertNull( Retry::retry_after( [ 'retry_after' => gmdate( 'D, d M Y H:i:s \G\M\T', time() - 90 ) ] ) );
+	}
+
+	/**
+	 * Any attempt of a job waiting counts, except the one asking.
+	 */
+	public function test_waiting_finds_any_attempt_but_the_one_asking(): void {
+		$queue = Scheduler::group( 'myplugin', [ 'retry' => [ 60, 300, 900 ] ] );
+
+		$this->assertFalse( $queue->waiting( 'myplugin_sync', 'stripe:test:price:12' ) );
+
+		$queue->defer( 'myplugin_sync', 'stripe:test:price:12', 3, 300 );
+
+		$this->assertTrue( $queue->waiting( 'myplugin_sync', 'stripe:test:price:12' ) );
+		$this->assertFalse( $queue->waiting( 'myplugin_sync', 'stripe:test:price:12', 3 ), 'The attempt asking is not counted.' );
+		$this->assertFalse( $queue->waiting( 'myplugin_sync', 'stripe:test:price:13' ) );
+	}
+
+	/**
 	 * Which failures are worth another go, by default.
 	 *
 	 * @param int  $status   The status.

@@ -61,6 +61,35 @@ final class WithoutActionSchedulerTest extends TestCase {
 	}
 
 	/**
+	 * A job declared with `cron` is booked on WP-Cron, once, not run.
+	 */
+	public function test_a_cron_job_is_booked_on_wp_cron_not_run(): void {
+		$ran   = 0;
+		$queue = Scheduler::group( 'myplugin' );
+
+		$queue->job(
+			'myplugin_push',
+			static function () use ( &$ran ): void {
+				++$ran;
+			},
+			[ 'cron' => true ]
+		);
+
+		$queue->defer( 'myplugin_push', 12 );
+		$queue->defer( 'myplugin_push', 12 );
+
+		$this->assertSame( 0, $ran );
+		$this->assertCount( 1, $GLOBALS['cron_queue'] );
+		$this->assertSame( [ 12, 1 ], $GLOBALS['cron_queue'][0]['args'] );
+		$this->assertTrue( $queue->waiting( 'myplugin_push', 12 ) );
+
+		// And its retry goes there too, rather than being given up on.
+		$this->assertTrue( $queue->failed( 'myplugin_push', 12, 1, 503 ) );
+		$this->assertCount( 2, $GLOBALS['cron_queue'] );
+		$this->assertSame( [ 12, 2 ], $GLOBALS['cron_queue'][1]['args'] );
+	}
+
+	/**
 	 * A job nobody declared has nothing to run, and nothing breaks.
 	 */
 	public function test_an_undeclared_job_does_nothing(): void {

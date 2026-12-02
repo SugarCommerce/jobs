@@ -106,7 +106,7 @@ final class Scheduler {
 	 * Every deferred job: what runs it, how it retries, who is told.
 	 *
 	 * @since 1.0.0
-	 * @var array<string, array{callback: callable, retry: Retry, gave_up: callable|null}>
+	 * @var array<string, array{callback: callable, retry: Retry, gave_up: callable|null, cron: bool}>
 	 */
 	private array $jobs = [];
 
@@ -282,6 +282,12 @@ final class Scheduler {
 	 *     @type callable     $gave_up  Told when a job is given up on:
 	 *                                  ( $error, $id, int $attempt, array
 	 *                                  $context, string $hook ).
+	 *     @type bool         $cron     Without Action Scheduler, book it on
+	 *                                  WP-Cron rather than run it where it
+	 *                                  stands: for a job that must never
+	 *                                  run inside the request that queued
+	 *                                  it -- a call to a slow service
+	 *                                  during a save. False by default.
 	 * }
 	 *
 	 * @return self
@@ -291,6 +297,7 @@ final class Scheduler {
 			'callback' => $callback,
 			'retry'    => Retry::from( $config, $this->retry ),
 			'gave_up'  => array_key_exists( 'gave_up', $config ) ? self::callable_or_null( $config['gave_up'] ) : $this->gave_up,
+			'cron'     => ! empty( $config['cron'] ),
 		];
 
 		add_action( $hook, $callback, 10, 2 );
@@ -329,9 +336,20 @@ final class Scheduler {
 			return;
 		}
 
-		// No scheduler, no queue. Running it here is worse than deferring
-		// but far better than dropping it, and it keeps a plugin working on
-		// an install where Action Scheduler could not load.
+		// No scheduler, no queue. A job declared with `cron` is booked on
+		// WP-Cron, deduplicated the same way: one that must not run during
+		// the request that asked for it waits for a cron request instead.
+		if ( ! self::available() && ! empty( $this->jobs[ $hook ]['cron'] ) ) {
+			if ( 1 !== $attempt || false === wp_next_scheduled( $hook, [ $id, 1 ] ) ) {
+				wp_schedule_single_event( Clock::time() + max( 0, $delay ), $hook, [ $id, $attempt ] );
+			}
+
+			return;
+		}
+
+		// Otherwise running it here is worse than deferring but far better
+		// than dropping it, and it keeps a plugin working on an install
+		// where Action Scheduler could not load.
 		if ( ! self::available() ) {
 			$callback = $this->jobs[ $hook ]['callback'] ?? null;
 
@@ -347,6 +365,65 @@ final class Scheduler {
 		}
 
 		as_schedule_single_action( Clock::time() + max( 0, $delay ), $hook, [ $id, $attempt ], $this->group );
+	}
+
+	/**
+	 * Whether any attempt of a deferred job is waiting or running.
+	 *
+	 * Deduplication only matches the first attempt; a retry booked for
+	 * later is a second action with the same id. A job that books its own
+	 * retry asks this first, so a save that queued a fresh first attempt
+	 * while a retry was already waiting does not leave two chains of
+	 * retries for one thing. The attempt doing the asking is left out with
+	 * `$except`: it is running, and would otherwise find itself.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string     $hook   The job.
+	 * @param int|string $id     What it concerns.
+	 * @param int        $except An attempt not to count; 0 for none.
+	 *
+	 * @return bool
+	 */
+	public function waiting( string $hook, int|string $id, int $except = 0 ): bool {
+		$last = $this->last_attempt( $hook );
+
+		for ( $attempt = 1; $attempt <= $last; $attempt++ ) {
+			if ( $attempt === $except ) {
+				continue;
+			}
+
+			if ( self::available() ) {
+				if ( as_has_scheduled_action( $hook, [ $id, $attempt ], $this->group ) ) {
+					return true;
+				}
+			} elseif ( ! empty( $this->jobs[ $hook ]['cron'] ) && false !== wp_next_scheduled( $hook, [ $id, $attempt ] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The highest attempt a job can reach, for waiting() to look through.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $hook The job.
+	 *
+	 * @return int
+	 */
+	private function last_attempt( string $hook ): int {
+		$retry = $this->retry_for( $hook );
+
+		for ( $attempt = 1; $attempt < 50; $attempt++ ) {
+			if ( $retry->exhausted( $attempt ) ) {
+				return $attempt;
+			}
+		}
+
+		return 50;
 	}
 
 	/**

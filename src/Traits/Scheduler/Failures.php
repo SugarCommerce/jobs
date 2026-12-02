@@ -33,8 +33,12 @@ trait Failures {
 	 * is over, because a line per attempt buries the one that matters under
 	 * four that were always going to be retried.
 	 *
-	 * Never retried without a scheduler. There the job runs where it
-	 * stands, and trying again in the same second fails the same way.
+	 * Never retried without a scheduler, unless the job is booked on
+	 * WP-Cron (`cron`). Otherwise the job ran where it stands, and trying
+	 * again in the same second fails the same way.
+	 *
+	 * A wait the other end asked for -- `retry_after` in the error's data,
+	 * seconds, from a `Retry-After` header -- is waited exactly.
 	 *
 	 * @since 1.0.0
 	 *
@@ -51,8 +55,8 @@ trait Failures {
 	public function failed( string $hook, int|string $id, int $attempt, mixed $error, array $context = [] ): bool {
 		$retry = $this->retry_for( $hook );
 
-		if ( self::available() && $retry->again( $error, $attempt ) ) {
-			$this->defer( $hook, $id, $attempt + 1, $retry->delay( $attempt ) );
+		if ( ( self::available() || ! empty( $this->jobs[ $hook ]['cron'] ) ) && $retry->again( $error, $attempt ) ) {
+			$this->defer( $hook, $id, $attempt + 1, $retry->delay( $attempt, Retry::retry_after( $error ) ) );
 
 			return true;
 		}

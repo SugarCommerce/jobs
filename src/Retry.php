@@ -13,6 +13,7 @@ declare( strict_types=1 );
 namespace SugarCommerce\Jobs;
 
 use Closure;
+use SugarCommerce\Dates\Clock;
 
 /**
  * Class Retry
@@ -319,6 +320,39 @@ final class Retry {
 		$status = self::status( $error );
 
 		return 0 === $status || 408 === $status || 429 === $status || $status >= 500;
+	}
+
+	/**
+	 * The wait a failure says the other end asked for, in seconds.
+	 *
+	 * `retry_after` in a WP_Error's data (or an array's), as the caller read
+	 * it from a `Retry-After` header: a number of seconds, or an HTTP date.
+	 * Null when there is none, or it has passed.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param mixed $error A WP_Error, or anything with get_error_data(); an
+	 *                     array with `retry_after`.
+	 *
+	 * @return int|null
+	 */
+	public static function retry_after( mixed $error ): ?int {
+		$data = is_object( $error ) && method_exists( $error, 'get_error_data' ) ? $error->get_error_data() : $error;
+		$wait = is_array( $data ) ? ( $data['retry_after'] ?? null ) : null;
+
+		if ( is_int( $wait ) || ( is_string( $wait ) && ctype_digit( trim( $wait ) ) ) ) {
+			return (int) $wait > 0 ? (int) $wait : null;
+		}
+
+		if ( is_string( $wait ) && '' !== trim( $wait ) ) {
+			$when = strtotime( $wait );
+
+			if ( false !== $when && $when > Clock::time() ) {
+				return $when - Clock::time();
+			}
+		}
+
+		return null;
 	}
 
 	/**

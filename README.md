@@ -93,8 +93,16 @@ when it is not in the calendar yet -- never on a visitor's page, a webhook
 or a REST call, which would otherwise pay two queries a job every time.
 
 A deferred job's arguments are `[ $id, $attempt ]`; `$id` may be a string.
+Only a first attempt is deduplicated, so a job that books its own retries asks
+`$queue->waiting( $hook, $id, $attempt )` first -- any attempt of it waiting or
+running, the asking one left out -- and leaves one chain of retries per thing.
+A failure whose data carries `retry_after` (seconds, or an HTTP date, as a
+`Retry-After` header said) is retried after exactly that wait
+(`Retry::retry_after( $error )`).
 Without Action Scheduler a deferred job runs where it stands and is never
-retried in the same request; `later()`, `once()`, recurring and local-time
+retried in the same request -- unless it was declared with `'cron' => true`,
+when it is booked on WP-Cron (deduplicated, retried there) and never run
+inside the request that queued it; `later()`, `once()`, recurring and local-time
 jobs do nothing and return false -- except a recurring job declared with
 `'cron' => true`, which is booked on WP-Cron at the same interval instead,
 and taken back off WP-Cron once Action Scheduler is there.
