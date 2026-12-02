@@ -114,7 +114,7 @@ final class Scheduler {
 	 * Every recurring job, and its schedule.
 	 *
 	 * @since 1.0.0
-	 * @var array<string, array{interval: int, first: int, args: array<int, mixed>}>
+	 * @var array<string, array{interval: int, first: int, args: array<int, mixed>, cron: bool, wanted: callable|null}>
 	 */
 	private array $recurring = [];
 

@@ -95,7 +95,20 @@ or a REST call, which would otherwise pay two queries a job every time.
 A deferred job's arguments are `[ $id, $attempt ]`; `$id` may be a string.
 Without Action Scheduler a deferred job runs where it stands and is never
 retried in the same request; `later()`, `once()`, recurring and local-time
-jobs do nothing and return false.
+jobs do nothing and return false -- except a recurring job declared with
+`'cron' => true`, which is booked on WP-Cron at the same interval instead,
+and taken back off WP-Cron once Action Scheduler is there.
+
+A recurring job that is only sometimes wanted -- a sweep behind a setting --
+passes `'wanted' => fn(): bool => …`. While it says false nothing is booked,
+and a booking already made is taken out on the next admin or cron request.
+
+```php
+$queue->recurring( 'myplugin_reminders', 10 * MINUTE_IN_SECONDS, [ Reminders::class, 'sweep' ], [
+	'cron'   => true,                                  // WP-Cron without Action Scheduler
+	'wanted' => fn(): bool => Reminders::enabled(),    // nothing booked while off
+] );
+```
 
 ## Retrying
 

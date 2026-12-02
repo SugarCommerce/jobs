@@ -123,6 +123,46 @@ final class WithoutActionSchedulerTest extends TestCase {
 	}
 
 	/**
+	 * A recurring job that asks for WP-Cron is booked there, once, on a
+	 * schedule WP-Cron knows by name.
+	 */
+	public function test_a_recurring_job_falls_back_to_wp_cron(): void {
+		$GLOBALS['jobs_did']['init'] = 1;
+
+		$queue = Scheduler::group( 'myplugin' );
+
+		$this->assertTrue( $queue->recurring( 'myplugin_sweep', 600, static fn() => null, [ 'cron' => true, 'first' => 300 ] ) );
+		$this->assertTrue( $queue->schedule_recurring( 'myplugin_sweep' ) );
+		$this->assertTrue( $queue->schedule_recurring( 'myplugin_sweep' ) );
+
+		$this->assertCount( 1, $GLOBALS['cron_queue'] );
+		$this->assertSame( 'myplugin_every_600', $GLOBALS['cron_queue'][0]['recurrence'] );
+		$this->assertEqualsWithDelta( time() + 300, $GLOBALS['cron_queue'][0]['timestamp'], 2 );
+		$this->assertSame( 600, wp_get_schedules()['myplugin_every_600']['interval'] ?? 0 );
+	}
+
+	/**
+	 * Not wanted, it is taken off WP-Cron too.
+	 */
+	public function test_a_cron_job_not_wanted_is_cleared(): void {
+		$GLOBALS['jobs_did']['init'] = 1;
+		$wanted                      = true;
+
+		$queue = Scheduler::group( 'myplugin' );
+		$queue->recurring( 'myplugin_sweep', 600, static fn() => null, [ 'cron' => true, 'wanted' => static function () use ( &$wanted ): bool {
+			return $wanted;
+		} ] );
+
+		$queue->schedule_recurring( 'myplugin_sweep' );
+		$this->assertCount( 1, $GLOBALS['cron_queue'] );
+
+		$wanted = false;
+
+		$this->assertFalse( $queue->schedule_recurring( 'myplugin_sweep' ) );
+		$this->assertSame( [], $GLOBALS['cron_queue'] );
+	}
+
+	/**
 	 * A wall-clock job is not booked, and the note of it is not written.
 	 */
 	public function test_a_wall_clock_job_is_not_booked(): void {

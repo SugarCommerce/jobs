@@ -85,6 +85,20 @@ trait Scheduling {
 	 * Seconds, so a daily job drifts an hour when the clocks change. For
 	 * "at eight in the morning" use self::at().
 	 *
+	 * Without Action Scheduler a recurring job is not booked anywhere,
+	 * unless it asks for WP-Cron (`cron`): then it is an event at the same
+	 * interval, under a schedule of its own, booked on the same requests.
+	 * Once Action Scheduler is there again the WP-Cron event is taken back
+	 * out, so the two never both run it. Off by default, because a job that
+	 * has only ever run on Action Scheduler -- one that leans on its log, or
+	 * on one run at a time -- should not quietly move.
+	 *
+	 * A job that is only sometimes wanted -- a sweep behind a setting that
+	 * starts off -- says so with `wanted`. While it answers false nothing is
+	 * booked, and a booking already in the calendar is taken out, on the
+	 * next admin, cron or command-line request: a shop that never switches
+	 * the feature on has no action running every few minutes for nothing.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @param string               $hook     The action.
@@ -93,9 +107,15 @@ trait Scheduling {
 	 * @param array<string, mixed> $config   {
 	 *     Optional.
 	 *
-	 *     @type int               $first Seconds from now to the first run.
-	 *                                    An hour by default.
-	 *     @type array<int, mixed> $args  What it is handed.
+	 *     @type int               $first  Seconds from now to the first run.
+	 *                                     An hour by default.
+	 *     @type array<int, mixed> $args   What it is handed.
+	 *     @type bool              $cron   Whether to fall back to WP-Cron
+	 *                                     without Action Scheduler. False
+	 *                                     by default.
+	 *     @type callable          $wanted `(): bool`, whether it should be in
+	 *                                     the calendar now. Always, when left
+	 *                                     out.
 	 * }
 	 *
 	 * @return bool False if it cannot run as described.
@@ -109,9 +129,33 @@ trait Scheduling {
 			'interval' => $interval,
 			'first'    => max( 0, (int) ( $config['first'] ?? HOUR_IN_SECONDS ) ),
 			'args'     => array_values( (array) ( $config['args'] ?? [] ) ),
+			'cron'     => (bool) ( $config['cron'] ?? false ),
+			'wanted'   => self::callable_or_null( $config['wanted'] ?? null ),
 		];
 
 		add_action( $hook, $callback, 10, count( $this->recurring[ $hook ]['args'] ) );
+
+		// WP-Cron runs an event only on a schedule it knows by name, and
+		// asks for the list every time it runs one: so the schedule is
+		// named on every request, not only the one that books it.
+		if ( $this->recurring[ $hook ]['cron'] ) {
+			$name    = $this->cron_schedule( $interval );
+			$display = sprintf( 'Every %d seconds', $interval );
+
+			add_filter(
+				'cron_schedules',
+				static function ( $schedules ) use ( $name, $interval, $display ) {
+					$schedules = (array) $schedules;
+
+					$schedules[ $name ] ??= [
+						'interval' => $interval,
+						'display'  => $display,
+					];
+
+					return $schedules;
+				}
+			);
+		}
 
 		// On an admin, cron or command-line request, as at() tends its
 		// calendar: a look at the calendar is two queries, and a visitor
@@ -143,17 +187,60 @@ trait Scheduling {
 	public function schedule_recurring( string $hook ): bool {
 		$job = $this->recurring[ $hook ] ?? null;
 
-		if ( null === $job || ! self::available() || ! function_exists( 'as_schedule_recurring_action' ) ) {
+		if ( null === $job ) {
 			return false;
 		}
 
-		if ( as_has_scheduled_action( $hook, $job['args'], $this->group ) ) {
+		// Not wanted now: out of the calendar, wherever it was booked.
+		if ( null !== $job['wanted'] && ! (bool) call_user_func( $job['wanted'] ) ) {
+			$this->unschedule( $hook, $job['args'] );
+
+			if ( $job['cron'] ) {
+				wp_clear_scheduled_hook( $hook, $job['args'] );
+			}
+
+			return false;
+		}
+
+		if ( self::available() && function_exists( 'as_schedule_recurring_action' ) ) {
+			// Booked on WP-Cron while Action Scheduler was missing, and
+			// Action Scheduler is back: one calendar, or it runs twice.
+			if ( $job['cron'] && false !== wp_next_scheduled( $hook, $job['args'] ) ) {
+				wp_clear_scheduled_hook( $hook, $job['args'] );
+			}
+
+			if ( as_has_scheduled_action( $hook, $job['args'], $this->group ) ) {
+				return true;
+			}
+
+			as_schedule_recurring_action( Clock::time() + $job['first'], $job['interval'], $hook, $job['args'], $this->group );
+
 			return true;
 		}
 
-		as_schedule_recurring_action( Clock::time() + $job['first'], $job['interval'], $hook, $job['args'], $this->group );
+		if ( ! $job['cron'] ) {
+			return false;
+		}
 
-		return true;
+		if ( false !== wp_next_scheduled( $hook, $job['args'] ) ) {
+			return true;
+		}
+
+		return true === wp_schedule_event( Clock::time() + max( 1, $job['first'] ), $this->cron_schedule( $job['interval'] ), $hook, $job['args'] );
+	}
+
+	/**
+	 * The name of the WP-Cron schedule for an interval: the group's own,
+	 * so two plugins with the same interval do not fight over one name.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param int $interval Seconds between runs.
+	 *
+	 * @return string
+	 */
+	private function cron_schedule( int $interval ): string {
+		return sanitize_key( $this->group ) . '_every_' . $interval;
 	}
 
 	/**

@@ -523,6 +523,73 @@ final class SchedulerTest extends TestCase {
 	}
 
 	/**
+	 * A job that is not wanted is not booked, and one booked before is
+	 * taken out of the calendar.
+	 */
+	public function test_a_recurring_job_that_is_not_wanted_is_taken_out(): void {
+		$GLOBALS['jobs_is_admin'] = true;
+		$wanted                   = false;
+
+		$queue = Scheduler::group( 'myplugin' );
+		$queue->recurring( 'myplugin_sweep', 600, static fn() => null, [ 'wanted' => static function () use ( &$wanted ): bool {
+			return $wanted;
+		} ] );
+
+		jobs_fire_init();
+
+		$this->assertSame( [], $this->queued() );
+
+		$wanted = true;
+
+		$this->assertTrue( $queue->schedule_recurring( 'myplugin_sweep' ) );
+		$this->assertCount( 1, $this->queued() );
+
+		$wanted = false;
+
+		$this->assertFalse( $queue->schedule_recurring( 'myplugin_sweep' ) );
+		$this->assertSame( [], $this->queued() );
+	}
+
+	/**
+	 * With Action Scheduler there, a WP-Cron booking left from when it was
+	 * not is taken back, so the job is in one calendar only.
+	 */
+	public function test_a_cron_booking_is_moved_to_action_scheduler(): void {
+		$GLOBALS['cron_queue'][] = [
+			'hook'       => 'myplugin_sweep',
+			'args'       => [],
+			'timestamp'  => time() + 60,
+			'recurrence' => 'myplugin_every_600',
+		];
+
+		$queue = Scheduler::group( 'myplugin' );
+		$queue->recurring( 'myplugin_sweep', 600, static fn() => null, [ 'cron' => true ] );
+
+		$this->assertTrue( $queue->schedule_recurring( 'myplugin_sweep' ) );
+		$this->assertCount( 1, $this->queued() );
+		$this->assertFalse( wp_next_scheduled( 'myplugin_sweep', [] ) );
+	}
+
+	/**
+	 * Without `cron`, a WP-Cron event of the same name belongs to somebody
+	 * else and is left alone.
+	 */
+	public function test_without_cron_wp_cron_is_not_touched(): void {
+		$GLOBALS['cron_queue'][] = [
+			'hook'       => 'myplugin_sweep',
+			'args'       => [],
+			'timestamp'  => time() + 60,
+			'recurrence' => 'hourly',
+		];
+
+		$queue = Scheduler::group( 'myplugin' );
+		$queue->recurring( 'myplugin_sweep', 600, static fn() => null );
+		$queue->schedule_recurring( 'myplugin_sweep' );
+
+		$this->assertNotFalse( wp_next_scheduled( 'myplugin_sweep', [] ) );
+	}
+
+	/**
 	 * An interval of nothing is refused.
 	 */
 	public function test_an_impossible_interval_is_refused(): void {
