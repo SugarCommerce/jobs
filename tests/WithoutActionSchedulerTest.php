@@ -35,6 +35,21 @@ final class WithoutActionSchedulerTest extends TestCase {
 	}
 
 	/**
+	 * by() books on WP-Cron, as a single event, and moves a later one.
+	 */
+	public function test_by_books_on_wp_cron(): void {
+		$queue = Scheduler::group( 'myplugin' );
+		$now   = time();
+
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 600 ) );
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 60 ) );
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 3600 ) );
+
+		$this->assertCount( 1, $GLOBALS['cron_queue'] );
+		$this->assertSame( $now + 60, wp_next_scheduled( 'myplugin_due', [] ) );
+	}
+
+	/**
 	 * It says so.
 	 */
 	public function test_it_is_not_available(): void {

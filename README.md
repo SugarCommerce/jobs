@@ -77,6 +77,7 @@ $queue = Scheduler::group( 'myplugin', [
 
 $queue->later( 'myplugin_deliver', [ $endpoint, $body ], 60 );   // every call its own
 $queue->once( 'myplugin_catalogue_changed', [], 60 );           // ten changes, one action
+$queue->by( 'myplugin_reminders', [], $next_due );                // runs by then: sooner stands, later moves
 $queue->recurring( 'myplugin_clear_out', DAY_IN_SECONDS, [ Cleanup::class, 'sweep' ] );
 
 $queue->at( 'myplugin_summary', [ Summary::class, 'send' ], [
@@ -106,6 +107,12 @@ inside the request that queued it; `later()`, `once()`, recurring and local-time
 jobs do nothing and return false -- except a recurring job declared with
 `'cron' => true`, which is booked on WP-Cron at the same interval instead,
 and taken back off WP-Cron once Action Scheduler is there.
+
+Work that falls due at a moment the data says -- the next reminder, the end
+of a sale -- is booked for that moment with `by()`, not found by a job that
+wakes every few minutes to look: a booking already sooner stands, a later one
+is moved, and the run books the next. Without Action Scheduler it is a
+WP-Cron single event.
 
 A recurring job that is only sometimes wanted -- a sweep behind a setting --
 passes `'wanted' => fn(): bool => …`. While it says false nothing is booked,

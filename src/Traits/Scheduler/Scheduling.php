@@ -74,6 +74,61 @@ trait Scheduling {
 	}
 
 	/**
+	 * Make sure an action runs by a moment: booked for then, unless the same
+	 * one is already booked sooner.
+	 *
+	 * For work that is due at a time worked out from the data -- the next
+	 * reminder, the end of a sale -- in place of a job that wakes every few
+	 * minutes to look. A booking for later than this is moved to it; one
+	 * for sooner is left, and its run books the next. One that is running
+	 * this moment is not a booking: the run asking books its successor.
+	 *
+	 * On WP-Cron without Action Scheduler, as a single event: it is always
+	 * there, and a moment worked out from the data is not a job to lose.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string            $hook      The action.
+	 * @param array<int, mixed> $args      What it is handed, and matched on.
+	 * @param int               $timestamp When it should run at the latest.
+	 *
+	 * @return bool Whether it is booked for then or sooner.
+	 */
+	public function by( string $hook, array $args, int $timestamp ): bool {
+		if ( '' === $hook ) {
+			return false;
+		}
+
+		if ( self::available() ) {
+			$next = $this->next_run( $hook, $args );
+
+			if ( is_int( $next ) && $next <= $timestamp ) {
+				return true;
+			}
+
+			if ( is_int( $next ) ) {
+				$this->unschedule( $hook, $args );
+			}
+
+			as_schedule_single_action( $timestamp, $hook, $args, $this->group );
+
+			return true;
+		}
+
+		$next = wp_next_scheduled( $hook, $args );
+
+		if ( false !== $next && (int) $next <= $timestamp ) {
+			return true;
+		}
+
+		if ( false !== $next ) {
+			wp_clear_scheduled_hook( $hook, $args );
+		}
+
+		return true === wp_schedule_single_event( $timestamp, $hook, $args );
+	}
+
+	/**
 	 * Declare a recurring job.
 	 *
 	 * Attached now and put in the calendar once, on `init` -- Action

@@ -496,6 +496,34 @@ final class SchedulerTest extends TestCase {
 	}
 
 	/**
+	 * by() books a moment, moves a later booking to it, and leaves a
+	 * sooner one alone.
+	 */
+	public function test_by_books_the_soonest_moment(): void {
+		$queue = Scheduler::group( 'myplugin' );
+		$now   = time();
+
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 600 ) );
+		$this->assertCount( 1, $this->queued() );
+		$this->assertSame( $now + 600, $this->queued()[0]['timestamp'] );
+
+		// Sooner: moved.
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 60 ) );
+		$this->assertCount( 1, $this->queued() );
+		$this->assertSame( $now + 60, $this->queued()[0]['timestamp'] );
+
+		// Later: the sooner booking stands, and its run books the next.
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 3600 ) );
+		$this->assertCount( 1, $this->queued() );
+		$this->assertSame( $now + 60, $this->queued()[0]['timestamp'] );
+
+		// Other arguments are another booking, in the plugin's group.
+		$queue->by( 'myplugin_due', [ 'other' ], $now + 3600 );
+		$this->assertCount( 2, $this->queued() );
+		$this->assertSame( 'myplugin', $this->queued()[1]['group'] );
+	}
+
+	/**
 	 * A recurring job is put in the calendar on `init`, and once.
 	 */
 	public function test_a_recurring_job_is_scheduled_once_on_init(): void {
