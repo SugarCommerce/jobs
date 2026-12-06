@@ -49,7 +49,12 @@ trait Scheduling {
 	 * Queue an action, unless the same one is already waiting.
 	 *
 	 * For "something changed, tell them in a minute": ten changes in that
-	 * minute are one action, which reads the state when it runs.
+	 * minute are one action, which reads the state when it runs. The first
+	 * booking stands: for "run by then", where a sooner one should win, use
+	 * self::by().
+	 *
+	 * The run asking is not a booking: an action booking itself again from
+	 * inside its own run is booked (self::queued()).
 	 *
 	 * @since 1.0.0
 	 *
@@ -64,7 +69,7 @@ trait Scheduling {
 			return false;
 		}
 
-		if ( as_has_scheduled_action( $hook, $args, $this->group ) ) {
+		if ( $this->queued( $hook, $args ) ) {
 			return true;
 		}
 
@@ -79,9 +84,10 @@ trait Scheduling {
 	 *
 	 * For work that is due at a time worked out from the data -- the next
 	 * reminder, the end of a sale -- in place of a job that wakes every few
-	 * minutes to look. A booking for later than this is moved to it; one
-	 * for sooner is left, and its run books the next. One that is running
-	 * this moment is not a booking: the run asking books its successor.
+	 * minutes to look. A booking waiting for later than this is moved to
+	 * it; one for sooner is left, and its run books the next. Only waiting
+	 * bookings count: one running this moment -- the run asking, booking its
+	 * successor, or another request's -- has already read what it reads.
 	 *
 	 * On WP-Cron without Action Scheduler, as a single event: it is always
 	 * there, and a moment worked out from the data is not a job to lose.
@@ -100,15 +106,13 @@ trait Scheduling {
 		}
 
 		if ( self::available() ) {
-			$next = $this->next_run( $hook, $args );
-
-			if ( is_int( $next ) && $next <= $timestamp ) {
+			if ( $this->waiting_by( $hook, $args, $timestamp ) ) {
 				return true;
 			}
 
-			if ( is_int( $next ) ) {
-				$this->unschedule( $hook, $args );
-			}
+			// One waiting for later, if there is one: unscheduling takes
+			// out waiting actions only.
+			$this->unschedule( $hook, $args );
 
 			as_schedule_single_action( $timestamp, $hook, $args, $this->group );
 
@@ -126,6 +130,34 @@ trait Scheduling {
 		}
 
 		return true === wp_schedule_single_event( $timestamp, $hook, $args );
+	}
+
+	/**
+	 * Make sure a deferred job runs by a moment: self::by() for a job
+	 * declared with self::job(), as its first attempt.
+	 *
+	 * For a job whose time is worked out from the data -- a subscription
+	 * resumed on its date, a warning a day before a deadline -- and for a
+	 * job booking its own next run for a time it has worked out. A job
+	 * deferred for later is moved to this; one deferred for sooner is left.
+	 *
+	 * On WP-Cron without Action Scheduler, as self::by() is, never run where
+	 * it stands: a job booked for a date is not due now.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string     $hook      The job.
+	 * @param int|string $id        What it concerns.
+	 * @param int        $timestamp When it should run at the latest.
+	 *
+	 * @return bool Whether it is booked for then or sooner.
+	 */
+	public function defer_by( string $hook, int|string $id, int $timestamp ): bool {
+		if ( is_string( $id ) ? '' === $id : $id < 1 ) {
+			return false;
+		}
+
+		return $this->by( $hook, [ $id, 1 ], $timestamp );
 	}
 
 	/**
@@ -368,46 +400,6 @@ trait Scheduling {
 	 */
 	public function local( string $hook ): ?LocalJob {
 		return $this->local[ $hook ] ?? null;
-	}
-
-	/**
-	 * Whether an action is waiting or running.
-	 *
-	 * @since 1.0.0
-	 *
-	 * @param string                 $hook The action.
-	 * @param array<int, mixed>|null $args Its arguments, or null for any.
-	 *
-	 * @return bool
-	 */
-	public function scheduled( string $hook, ?array $args = null ): bool {
-		return self::available() && (bool) as_has_scheduled_action( $hook, $args, $this->group );
-	}
-
-	/**
-	 * When an action is next due.
-	 *
-	 * @since 1.0.0
-	 *
-	 * @param string                 $hook The action.
-	 * @param array<int, mixed>|null $args Its arguments, or null for any.
-	 *
-	 * @return int|true|null A timestamp; true when it is running this
-	 *                       moment, which the scheduler says in place of a
-	 *                       time; null when nothing is waiting.
-	 */
-	public function next_run( string $hook, ?array $args = null ): int|true|null {
-		if ( ! self::available() || ! function_exists( 'as_next_scheduled_action' ) ) {
-			return null;
-		}
-
-		$next = as_next_scheduled_action( $hook, $args, $this->group );
-
-		if ( true === $next ) {
-			return true;
-		}
-
-		return is_int( $next ) || ( is_numeric( $next ) && (int) $next > 0 ) ? (int) $next : null;
 	}
 
 	/**

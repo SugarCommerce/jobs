@@ -78,6 +78,7 @@ $queue = Scheduler::group( 'myplugin', [
 $queue->later( 'myplugin_deliver', [ $endpoint, $body ], 60 );   // every call its own
 $queue->once( 'myplugin_catalogue_changed', [], 60 );           // ten changes, one action
 $queue->by( 'myplugin_reminders', [], $next_due );                // runs by then: sooner stands, later moves
+$queue->defer_by( 'myplugin_resume', $subscription_id, $date );  // a deferred job, by() its date
 $queue->recurring( 'myplugin_clear_out', DAY_IN_SECONDS, [ Cleanup::class, 'sweep' ] );
 
 $queue->at( 'myplugin_summary', [ Summary::class, 'send' ], [
@@ -94,6 +95,11 @@ when it is not in the calendar yet -- never on a visitor's page, a webhook
 or a REST call, which would otherwise pay two queries a job every time.
 
 A deferred job's arguments are `[ $id, $attempt ]`; `$id` may be a string.
+Action Scheduler counts an action that is running as booked; the one this
+request is running is left out, so a job that books its own next run from
+inside its run -- the next batch, a hand-off, its next date -- is booked,
+while another request's run still de-duplicates (`defer()`, `once()`,
+`scheduled()`). `by()` looks at waiting bookings only.
 Only a first attempt is deduplicated, so a job that books its own retries asks
 `$queue->waiting( $hook, $id, $attempt )` first -- any attempt of it waiting or
 running, the asking one left out -- and leaves one chain of retries per thing.
@@ -111,8 +117,8 @@ and taken back off WP-Cron once Action Scheduler is there.
 Work that falls due at a moment the data says -- the next reminder, the end
 of a sale -- is booked for that moment with `by()`, not found by a job that
 wakes every few minutes to look: a booking already sooner stands, a later one
-is moved, and the run books the next. Without Action Scheduler it is a
-WP-Cron single event.
+is moved, and the run books the next. A deferred job's is `defer_by( $hook,
+$id, $timestamp )`. Without Action Scheduler it is a WP-Cron single event.
 
 A recurring job that is only sometimes wanted -- a sweep behind a setting --
 passes `'wanted' => fn(): bool => …`. While it says false nothing is booked,

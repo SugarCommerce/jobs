@@ -554,38 +554,44 @@ if ( ! function_exists( '__' ) ) {
 }
 
 /*
- * Action Scheduler, as a list of pending actions -- unless the run is the
- * one without it, where none of its functions exist, exactly as on a site
- * where it could not load.
+ * Action Scheduler, as a list of actions -- unless the run is the one
+ * without it, where none of its functions exist, exactly as on a site where
+ * it could not load.
  *
  * Arguments are matched the way its database store matches them: exactly,
  * as written, with null meaning any. That includes the part that is easy to
  * get wrong -- unscheduling a hook with an empty list takes out only the
  * actions queued with an empty list.
+ *
+ * Each action has an id and a status, and statuses are read as Action
+ * Scheduler reads them: the has- and next-action answers count one that is
+ * running (`in-progress`), the next-action answer says `true` for it in
+ * place of a date, and unscheduling takes out waiting (`pending`) ones
+ * only. jobs_run_action() runs one as its runner does.
  */
 if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_single_action' ) ) {
 	function as_schedule_single_action( $timestamp, $hook, $args = [], $group = '', $unique = false, $priority = 10 ) {
-		$GLOBALS['as_actions'][] = [
-			'hook'      => $hook,
-			'args'      => $args,
-			'group'     => $group,
-			'timestamp' => (int) $timestamp,
-			'interval'  => 0,
-		];
-
-		return count( $GLOBALS['as_actions'] );
+		return as_test_add( $timestamp, 0, $hook, $args, $group );
 	}
 
 	function as_schedule_recurring_action( $timestamp, $interval, $hook, $args = [], $group = '', $unique = false, $priority = 10 ) {
+		return as_test_add( $timestamp, $interval, $hook, $args, $group );
+	}
+
+	function as_test_add( $timestamp, $interval, $hook, $args, $group ): int {
+		$GLOBALS['as_next_id'] = ( $GLOBALS['as_next_id'] ?? 0 ) + 1;
+
 		$GLOBALS['as_actions'][] = [
+			'id'        => $GLOBALS['as_next_id'],
 			'hook'      => $hook,
 			'args'      => $args,
 			'group'     => $group,
 			'timestamp' => (int) $timestamp,
 			'interval'  => (int) $interval,
+			'status'    => 'pending',
 		];
 
-		return count( $GLOBALS['as_actions'] );
+		return $GLOBALS['as_next_id'];
 	}
 
 	function as_test_matches( array $action, $hook, $args, $group ): bool {
@@ -596,7 +602,7 @@ if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_s
 
 	function as_has_scheduled_action( $hook, $args = null, $group = '' ) {
 		foreach ( $GLOBALS['as_actions'] ?? [] as $action ) {
-			if ( as_test_matches( $action, $hook, $args, $group ) ) {
+			if ( in_array( $action['status'], [ 'pending', 'in-progress' ], true ) && as_test_matches( $action, $hook, $args, $group ) ) {
 				return true;
 			}
 		}
@@ -608,12 +614,68 @@ if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_s
 		$times = [];
 
 		foreach ( $GLOBALS['as_actions'] ?? [] as $action ) {
-			if ( as_test_matches( $action, $hook, $args, $group ) ) {
+			if ( ! as_test_matches( $action, $hook, $args, $group ) ) {
+				continue;
+			}
+
+			if ( 'in-progress' === $action['status'] ) {
+				return true;
+			}
+
+			if ( 'pending' === $action['status'] ) {
 				$times[] = $action['timestamp'];
 			}
 		}
 
 		return $times ? min( $times ) : false;
+	}
+
+	function as_get_scheduled_actions( $query = [], $format = 'OBJECT' ) {
+		$query += [
+			'hook'         => '',
+			'args'         => null,
+			'group'        => '',
+			'status'       => '',
+			'date'         => null,
+			'date_compare' => '<=',
+			'per_page'     => 5,
+		];
+
+		$found = [];
+
+		foreach ( $GLOBALS['as_actions'] ?? [] as $action ) {
+			if ( ! as_test_matches( $action, $query['hook'], $query['args'], $query['group'] ) ) {
+				continue;
+			}
+
+			if ( '' !== $query['status'] && ! in_array( $action['status'], (array) $query['status'], true ) ) {
+				continue;
+			}
+
+			if ( null !== $query['date'] ) {
+				$date = (int) $query['date'];
+				$at   = $action['timestamp'];
+
+				$kept = match ( $query['date_compare'] ) {
+					'<'     => $at < $date,
+					'<='    => $at <= $date,
+					'>'     => $at > $date,
+					'>='    => $at >= $date,
+					'='     => $at === $date,
+					default => $at !== $date,
+				};
+
+				if ( ! $kept ) {
+					continue;
+				}
+			}
+
+			$found[ $action['id'] ] = $action;
+		}
+
+		$found = array_slice( $found, 0, (int) $query['per_page'], true );
+
+		return 'ids' === $format ? array_keys( $found ) : $found;
 	}
 
 	function as_unschedule_all_actions( $hook, $args = [], $group = '' ) {
@@ -625,10 +687,40 @@ if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_s
 		$GLOBALS['as_actions'] = array_values(
 			array_filter(
 				$GLOBALS['as_actions'] ?? [],
-				static fn( array $action ): bool => ! as_test_matches( $action, $hook, $args, $group )
+				static fn( array $action ): bool => 'pending' !== $action['status'] || ! as_test_matches( $action, $hook, $args, $group )
 			)
 		);
 	}
+}
+
+/**
+ * Run an action as Action Scheduler's runner does: marked running, the
+ * runner's hooks around it, and complete after.
+ *
+ * @param int $id The action's id.
+ *
+ * @return void
+ */
+function jobs_run_action( int $id ): void {
+	$index = array_search( $id, array_column( $GLOBALS['as_actions'], 'id' ), true );
+
+	if ( false === $index ) {
+		throw new RuntimeException( "No action {$id}." );
+	}
+
+	$action = $GLOBALS['as_actions'][ $index ];
+
+	do_action( 'action_scheduler_begin_execute', $id, 'test' );
+
+	$GLOBALS['as_actions'][ $index ]['status'] = 'in-progress';
+
+	do_action( $action['hook'], ...$action['args'] );
+	do_action( 'action_scheduler_after_execute', $id, null, 'test' );
+
+	// Found again: the run may have unscheduled others, and the list moved.
+	$index = array_search( $id, array_column( $GLOBALS['as_actions'], 'id' ), true );
+
+	$GLOBALS['as_actions'][ $index ]['status'] = 'complete';
 }
 
 /**
@@ -670,13 +762,18 @@ function jobs_reset(): void {
 	$GLOBALS['jobs_inline']          = [];
 	$GLOBALS['cron_queue']           = [];
 	$GLOBALS['as_actions']           = [];
+	$GLOBALS['as_next_id']           = 0;
 	$GLOBALS['wpdb']                 = new Jobs_Test_Wpdb();
 
 	\SugarCommerce\Dates\Clock::reset();
 	\SugarCommerce\Jobs\Utils\Runtime::use_prefix( '' );
 
 	$statics = [
-		'SugarCommerce\Jobs\Scheduler'  => [ 'groups' => [] ],
+		'SugarCommerce\Jobs\Scheduler'  => [
+			'groups'   => [],
+			'running'  => null,
+			'watching' => false,
+		],
 		'SugarCommerce\Jobs\Sync'       => [ 'syncs' => [] ],
 		'SugarCommerce\Jobs\SyncRoutes' => [ 'registered' => false ],
 	];

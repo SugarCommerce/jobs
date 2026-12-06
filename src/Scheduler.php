@@ -13,6 +13,7 @@ declare( strict_types=1 );
 namespace SugarCommerce\Jobs;
 
 use SugarCommerce\Dates\Clock;
+use SugarCommerce\Jobs\Traits\Scheduler\Bookings;
 use SugarCommerce\Jobs\Traits\Scheduler\Failures;
 use SugarCommerce\Jobs\Traits\Scheduler\Scheduling;
 
@@ -59,6 +60,7 @@ use SugarCommerce\Jobs\Traits\Scheduler\Scheduling;
  */
 final class Scheduler {
 
+	use Bookings;
 	use Failures;
 	use Scheduling;
 
@@ -141,6 +143,8 @@ final class Scheduler {
 		$this->group = $group;
 
 		$this->defaults( $defaults );
+
+		self::watch();
 	}
 
 	/**
@@ -312,7 +316,9 @@ final class Scheduler {
 	 * minute queues one job, not three, and the one that runs reads
 	 * whatever the database says by then. The other side is being told the
 	 * current state, not a history of edits. A retry is never deduplicated,
-	 * because it is the one job and already counted.
+	 * because it is the one job and already counted. A job deferring itself
+	 * from inside its own run -- the next batch, a hand-off -- is booked: the
+	 * run is not a booking (self::queued()).
 	 *
 	 * The action's arguments are `[ $id, $attempt ]`, and that shape is
 	 * what deduplication matches on, so it is part of the contract with
@@ -360,7 +366,7 @@ final class Scheduler {
 			return;
 		}
 
-		if ( 1 === $attempt && as_has_scheduled_action( $hook, [ $id, 1 ], $this->group ) ) {
+		if ( 1 === $attempt && $this->queued( $hook, [ $id, 1 ] ) ) {
 			return;
 		}
 
