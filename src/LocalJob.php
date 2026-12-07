@@ -132,6 +132,7 @@ final class LocalJob {
 	 * @param array<string, string> $rules     Rules by key.
 	 * @param callable|null         $wanted    Which key is wanted now.
 	 * @param string                $option    Remembers which is booked.
+	 * @since 1.0.0
 	 */
 	private function __construct( Scheduler $scheduler, string $hook, callable $callback, int $hour, int $minute, array $rules, ?callable $wanted, string $option ) {
 		$this->scheduler = $scheduler;
@@ -153,6 +154,7 @@ final class LocalJob {
 	 * @param array<string, mixed> $config    See Scheduler::at().
 	 *
 	 * @return self|null Null if a time or a rule cannot be read.
+	 * @since 1.0.0
 	 */
 	public static function make( Scheduler $scheduler, string $hook, callable $callback, array $config ): ?self {
 		$time = self::time( (string) ( $config['time'] ?? '' ) );
@@ -205,6 +207,7 @@ final class LocalJob {
 	 * @param mixed $key The key it was booked for.
 	 *
 	 * @return mixed What the callback answered, or null when it did not run.
+	 * @since 1.0.0
 	 */
 	public function run( $key = '' ): mixed {
 		$key = (string) $key;
@@ -233,6 +236,7 @@ final class LocalJob {
 	 * @param bool $anywhere Whether to do it whatever kind of request this is.
 	 *
 	 * @return void
+	 * @since 1.0.0
 	 */
 	public function ensure( bool $anywhere = false ): void {
 		if ( ! Scheduler::available() || ! function_exists( 'as_unschedule_all_actions' ) ) {
@@ -270,6 +274,7 @@ final class LocalJob {
 	 * @param string $key Which.
 	 *
 	 * @return bool False without a scheduler, or for a key with no rule.
+	 * @since 1.0.0
 	 */
 	public function book( string $key ): bool {
 		if ( ! isset( $this->rules[ $key ] ) || ! $this->scheduler->schedule( $this->hook, [ $key ], $this->next( $key ) ) ) {
@@ -289,6 +294,7 @@ final class LocalJob {
 	 * bookings that have none -- which these never do.
 	 *
 	 * @return void
+	 * @since 1.0.0
 	 */
 	public function clear(): void {
 		foreach ( array_keys( $this->rules ) as $key ) {
@@ -304,6 +310,7 @@ final class LocalJob {
 	 * Forget which key is booked, leaving the calendar alone.
 	 *
 	 * @return void
+	 * @since 1.0.0
 	 */
 	public function forget(): void {
 		delete_option( $this->option );
@@ -313,6 +320,7 @@ final class LocalJob {
 	 * Which key is booked, or '' for none.
 	 *
 	 * @return string
+	 * @since 1.0.0
 	 */
 	public function booked(): string {
 		return (string) get_option( $this->option, '' );
@@ -322,6 +330,7 @@ final class LocalJob {
 	 * Which key is wanted now, or '' for none.
 	 *
 	 * @return string
+	 * @since 1.0.0
 	 */
 	public function wanted(): string {
 		if ( null === $this->wanted ) {
@@ -340,6 +349,7 @@ final class LocalJob {
 	 * @param int|null $now The moment to count from. Now when left out.
 	 *
 	 * @return int A timestamp, always after `$now`.
+	 * @since 1.0.0
 	 */
 	public function next( string $key, ?int $now = null ): int {
 		return self::next_at( $this->rules[ $key ] ?? 'day', $this->hour, $this->minute, $now ?? Clock::time(), wp_timezone() );
@@ -359,6 +369,7 @@ final class LocalJob {
 	 * @param DateTimeZone $zone   Where the clock is.
 	 *
 	 * @return int A timestamp, always after `$now`.
+	 * @since 1.0.0
 	 */
 	public static function next_at( string $rule, int $hour, int $minute, int $now, DateTimeZone $zone ): int {
 		$rule  = self::rule( $rule ) ?? 'day';
@@ -389,6 +400,7 @@ final class LocalJob {
 	 * @param DateTimeImmutable $day  The day.
 	 *
 	 * @return bool
+	 * @since 1.0.0
 	 */
 	private static function due( string $rule, DateTimeImmutable $day ): bool {
 		if ( 'day' === $rule ) {
@@ -406,6 +418,7 @@ final class LocalJob {
 	 * @param string $rule What was given.
 	 *
 	 * @return string|null
+	 * @since 1.0.0
 	 */
 	public static function rule( string $rule ): ?string {
 		$rule = strtolower( trim( $rule ) );
@@ -432,6 +445,7 @@ final class LocalJob {
 	 * @param string $time What was given.
 	 *
 	 * @return array{0: int, 1: int}|null
+	 * @since 1.0.0
 	 */
 	public static function time( string $time ): ?array {
 		if ( 1 !== preg_match( '/^([01]?\d|2[0-3]):([0-5]\d)$/D', trim( $time ), $match ) ) {

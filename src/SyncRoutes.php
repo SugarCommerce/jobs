@@ -20,8 +20,6 @@ use WP_REST_Response;
 use WP_REST_Server;
 
 /**
- * Class SyncRoutes
- *
  * Two phases, two endpoints, for every sync in this build:
  *
  * - **fetch** calls the sync's data callback for a page, keeps the page in a

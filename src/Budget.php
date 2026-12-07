@@ -13,8 +13,6 @@ declare( strict_types=1 );
 namespace SugarCommerce\Jobs;
 
 /**
- * Class Budget
- *
  * A row limit alone does not bound a run whose rows each make network
  * calls: a hundred slow answers at eight seconds each is a run that
  * outlasts the minute, overlaps the next cron tick, and is killed by the

@@ -16,8 +16,6 @@ use Throwable;
 use WP_Error;
 
 /**
- * Class SyncRetry
- *
  * Registers one more sync whose page is every failure the named resumable
  * syncs remember, all at once -- they are few, and capped -- and whose
  * process sends each back through the sync it came from. A failure that

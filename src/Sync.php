@@ -17,8 +17,6 @@ use SugarCommerce\Jobs\Traits\Sync\Screen;
 use WP_Error;
 
 /**
- * Class Sync
- *
  * Importing anything sizeable means batching: fetch a page, process it,
  * report progress, fetch the next -- and doing that from an admin screen
  * means a REST endpoint, a nonce, a JavaScript loop, a progress bar and

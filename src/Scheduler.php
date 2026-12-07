@@ -18,8 +18,6 @@ use SugarCommerce\Jobs\Traits\Scheduler\Failures;
 use SugarCommerce\Jobs\Traits\Scheduler\Scheduling;
 
 /**
- * Class Scheduler
- *
  * Jobs on Action Scheduler, in one group per plugin.
  *
  * WP-Cron is fine for "once a day, roughly". It is the wrong tool for work

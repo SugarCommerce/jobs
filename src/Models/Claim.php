@@ -13,8 +13,6 @@ declare( strict_types=1 );
 namespace SugarCommerce\Jobs\Models;
 
 /**
- * Enum Claim
- *
  * Three answers, because a sender retrying an event needs three different
  * replies: run the handler, say it was already handled, or say it is being
  * handled right now -- which is not the same as "done", since the run in

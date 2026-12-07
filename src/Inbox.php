@@ -17,8 +17,6 @@ use SugarCommerce\Dates\Clock;
 use SugarCommerce\Jobs\Models\Claim;
 
 /**
- * Class Inbox
- *
  * The receiving side of a webhook. Senders deliver at least once -- they
  * retry on a timeout, on a 500, and sometimes for no reason anybody can
  * see -- so the same event arrives twice, and a handler that grants access
@@ -268,6 +266,7 @@ final class Inbox {
 	 * @return string The name.
 	 *
 	 * @throws InvalidArgumentException When it is not a plain identifier.
+	 * @since 1.0.0
 	 */
 	private static function identifier( string $name ): string {
 		// `$` alone also matches before a final newline.

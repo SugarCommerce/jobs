@@ -16,8 +16,6 @@ use Closure;
 use SugarCommerce\Dates\Clock;
 
 /**
- * Class Retry
- *
  * One answer to "try again, and when?", shared by everything in this
  * library that retries -- a deferred Action Scheduler job
  * ({@see Scheduler::failed()}) -- and by webhooks' sender.

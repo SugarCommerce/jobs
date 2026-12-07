@@ -16,8 +16,6 @@ use SugarCommerce\Dates\Clock;
 use WP_Error;
 
 /**
- * Class Progress
- *
  * A sync's memory between requests, for a sync registered with `resume`.
  *
  * A long sync is hundreds of requests from a browser that can be closed at
@@ -73,7 +71,8 @@ final class Progress {
 	private int $max_failures;
 
 	/**
-	 * Constructor.
+	 * Keep a sync's progress in one option, remembering at most so many
+	 * failures.
 	 *
 	 * @param string $option       The option to keep it in.
 	 * @param int    $max_failures The most failures remembered.

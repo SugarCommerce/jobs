@@ -16,8 +16,6 @@ namespace SugarCommerce\Jobs\Utils;
 use SugarCommerce\Plugin\Build;
 
 /**
- * Class Runtime
- *
  * Strauss rewrites class namespaces and leaves string literals alone. Two
  * plugins each bundling a prefixed copy of this library get distinct
  * classes, but a script handle, an option or a REST namespace named in a
