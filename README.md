@@ -254,6 +254,38 @@ starts `SugarCommerce\` keeps all its segments -- `SugarCommerce\Playground\Vend
 gives `sugarcommerce-playground-vendor-sugarcommerce-jobs/v1` -- so a plugin of
 the family is never taken for an unprefixed copy.
 
+### Several syncs in order
+
+An import in steps -- products, then customers, then orders -- is several
+syncs that must run in order. `Sync::sequence()` runs them from one button:
+Start tells the server a run begins (`start`, which may refuse with a
+`WP_Error`) and runs the first step not done; each step's completion starts
+the next and gives its mark (an element with `data-sequence-step="{sync id}"`)
+the `done` words; a step that fails or is cancelled swaps Start for
+Continue, which picks it up -- from the page it was on, for a step that
+`resume`s; and after the last step, or a sync of `finish_after` (a retry),
+the server is told it is over (`finish`) and the page reloads. `running`
+draws Continue in place of Start on a page drawn mid-run.
+
+```php
+$import = Sync::sequence( 'shop_import', [
+	'steps'        => [ 'import_products', 'import_customers', 'import_orders' ],
+	'done'         => fn(): array => My_Import::steps_done(),
+	'running'      => fn(): bool => My_Import::is_running(),
+	'start'        => [ My_Import::class, 'begin' ],
+	'finish'       => [ My_Import::class, 'end' ],
+	'finish_after' => [ 'import_retry' ],
+	'labels'       => [ 'start' => __( 'Start Import', 'my-plugin' ), 'continue' => __( 'Continue Import', 'my-plugin' ), 'done' => __( 'Done', 'my-plugin' ) ],
+] );
+
+$import->render_buttons();
+```
+
+Each step is a sync registered as above, with its own bar and container.
+`enqueue()` alone, on a screen with no buttons, listens for a sync of
+`finish_after`. `start` and `finish` are POSTs to the build's REST namespace
+(`sequence/start`, `sequence/finish`), for those with `capability`.
+
 ## What it does not do
 
 WP-Cron, and Action Scheduler on top of it, runs on traffic: a quiet site runs

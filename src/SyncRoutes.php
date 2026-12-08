@@ -116,6 +116,21 @@ final class SyncRoutes {
 			]
 		);
 
+		foreach ( [ 'start', 'finish' ] as $step ) {
+			register_rest_route(
+				self::rest_namespace(),
+				'/sequence/' . $step,
+				[
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => [ self::class, 'handle_sequence_' . $step ],
+					'permission_callback' => [ self::class, 'check_sequence_permission' ],
+					'args'                => [
+						'sequence_id' => $sync_id,
+					],
+				]
+			);
+		}
+
 		register_rest_route(
 			self::rest_namespace(),
 			'/process',
@@ -127,6 +142,73 @@ final class SyncRoutes {
 					'sync_id' => $sync_id,
 				],
 			]
+		);
+	}
+
+	/**
+	 * Whether the user may run the sequence asked for.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param WP_REST_Request $request The request.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public static function check_sequence_permission( WP_REST_Request $request ): bool|WP_Error {
+		$sequence = Sequence::get( (string) $request->get_param( 'sequence_id' ) );
+
+		if ( null === $sequence ) {
+			return new WP_Error( 'unknown_sequence', __( 'Unknown sequence.', 'sugarcommerce' ), [ 'status' => 404 ] );
+		}
+
+		if ( ! current_user_can( $sequence->capability() ) ) {
+			return new WP_Error(
+				'rest_forbidden',
+				__( 'You do not have permission to perform this action.', 'sugarcommerce' ),
+				[ 'status' => 403 ]
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * A sequence's run begins: its `start`, which may refuse.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param WP_REST_Request $request The request.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_sequence_start( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$began = Sequence::get( (string) $request->get_param( 'sequence_id' ) )?->start() ?? false;
+
+		if ( $began instanceof WP_Error ) {
+			return new WP_Error( $began->get_error_code(), $began->get_error_message(), [ 'status' => 400 ] );
+		}
+
+		return new WP_REST_Response( [ 'success' => true ], 200 );
+	}
+
+	/**
+	 * A sequence's run is over: its `finish`, and what it said.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param WP_REST_Request $request The request.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function handle_sequence_finish( WP_REST_Request $request ): WP_REST_Response {
+		$said = Sequence::get( (string) $request->get_param( 'sequence_id' ) )?->finish();
+
+		return new WP_REST_Response(
+			[
+				'success' => true,
+				'result'  => $said,
+			],
+			200
 		);
 	}
 

@@ -213,6 +213,25 @@ final class Sync {
 	}
 
 	/**
+	 * Several syncs run one after another from one button: a Start that
+	 * runs each step as the one before completes, a Continue for a step
+	 * that stopped, the server told when a run begins and ends.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string               $id     A unique ID.
+	 * @param array<string, mixed> $config {@see Sequence}: `steps`, `done`,
+	 *                                     `running`, `start`, `finish`,
+	 *                                     `finish_after`, `capability`,
+	 *                                     `button_class`, `labels`.
+	 *
+	 * @return Sequence
+	 */
+	public static function sequence( string $id, array $config ): Sequence {
+		return Sequence::register( $id, $config );
+	}
+
+	/**
 	 * A registered sync.
 	 *
 	 * @since 1.0.0

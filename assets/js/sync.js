@@ -21,6 +21,14 @@
  * of the copy that ran it): `sugar-sync:complete` (and `detail.totals`),
  * `sugar-sync:cancelled`, `sugar-sync:error` (and `detail.message`).
  *
+ * A sequence (PHP's Sync::sequence()) runs several syncs one after another:
+ * its Start button (`sugar-sequence-start`) tells the server a run begins
+ * and starts the first step not done, each step's completion starts the
+ * next and gives its `[data-sequence-step]` mark the done words, a step that
+ * stops swaps Start for Continue (`sugar-sequence-continue`), and after the
+ * last -- or a sync of its `finishAfter` -- the server is told it is over
+ * and the page reloads.
+ *
  * @package SugarCommerce\Jobs
  * @since   1.0.0
  */
@@ -512,6 +520,175 @@
 	// The public part, in this copy's own entry.
 	entry.start = ( id, container ) => api.start( id, container );
 	entry.cancel = ( id ) => api.cancel( id );
+
+	const sequences = entry.sequences || {};
+
+	/**
+	 * Tell the server something about a sequence's run.
+	 *
+	 * @param {string} id   The sequence.
+	 * @param {string} what `start` or `finish`.
+	 * @return {Promise<Object>} The answer, or a rejection with a message.
+	 */
+	function tell( id, what ) {
+		const config = sequences[ id ];
+
+		return fetch( config.restUrl + 'sequence/' + what, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-WP-Nonce': config.restNonce,
+			},
+			body: JSON.stringify( { sequence_id: id } ),
+		} ).then( ( response ) =>
+			response
+				.json()
+				.catch( () => ( {} ) )
+				.then( ( json ) => {
+					if ( ! response.ok ) {
+						throw new Error( json.message || '' );
+					}
+					return json;
+				} )
+		);
+	}
+
+	/**
+	 * A sequence's buttons of one kind.
+	 *
+	 * @param {string} id   The sequence.
+	 * @param {string} kind `start` or `continue`.
+	 * @return {Element[]} The buttons.
+	 */
+	function sequenceButtons( id, kind ) {
+		return Array.from( document.querySelectorAll( '.sugar-sequence-' + kind ) ).filter(
+			( button ) => button.dataset.sequenceId === id && ours( button )
+		);
+	}
+
+	/**
+	 * The run is over: the server told, then the page drawn again.
+	 *
+	 * @param {string} id The sequence.
+	 */
+	function finishSequence( id ) {
+		const reload = () => window.location.reload();
+
+		tell( id, 'finish' ).then( reload, reload );
+	}
+
+	/**
+	 * Start a sequence's first step not done, or finish it.
+	 *
+	 * @param {string} id The sequence.
+	 */
+	function nextStep( id ) {
+		const config = sequences[ id ];
+		const step = config.steps.find( ( one ) => ! config.done[ one ] );
+
+		if ( step ) {
+			api.start( step );
+		} else {
+			finishSequence( id );
+		}
+	}
+
+	/**
+	 * The sequences a sync is a step of, or ends.
+	 *
+	 * @param {string} sync The sync.
+	 * @param {string} key  `steps` or `finishAfter`.
+	 * @return {string[]} The sequences' ids.
+	 */
+	function sequencesOf( sync, key ) {
+		return Object.keys( sequences ).filter( ( id ) => ( sequences[ id ][ key ] || [] ).includes( sync ) );
+	}
+
+	document.addEventListener( 'sugar-sync:complete', ( event ) => {
+		if ( event.detail.build !== handle ) {
+			return;
+		}
+
+		const sync = event.detail.id;
+
+		sequencesOf( sync, 'finishAfter' ).forEach( finishSequence );
+
+		sequencesOf( sync, 'steps' ).forEach( ( id ) => {
+			sequences[ id ].done[ sync ] = true;
+
+			document.querySelectorAll( '[data-sequence-step]' ).forEach( ( mark ) => {
+				if ( mark.dataset.sequenceStep === sync ) {
+					mark.textContent = sequences[ id ].doneLabel || '';
+				}
+			} );
+
+			nextStep( id );
+		} );
+	} );
+
+	/**
+	 * A step stopped on an error or was cancelled: Continue in place of
+	 * Start, to pick it up from where it was.
+	 *
+	 * @param {CustomEvent} event A `sugar-sync:error` or `sugar-sync:cancelled`.
+	 */
+	function stopped( event ) {
+		if ( event.detail.build !== handle ) {
+			return;
+		}
+
+		sequencesOf( event.detail.id, 'steps' ).forEach( ( id ) => {
+			sequenceButtons( id, 'start' ).forEach( ( button ) => {
+				button.hidden = true;
+			} );
+			sequenceButtons( id, 'continue' ).forEach( ( button ) => {
+				button.hidden = false;
+				button.disabled = false;
+			} );
+		} );
+	}
+
+	document.addEventListener( 'sugar-sync:error', stopped );
+	document.addEventListener( 'sugar-sync:cancelled', stopped );
+
+	document.addEventListener( 'click', ( event ) => {
+		const button = event.target.closest ? event.target.closest( '.sugar-sequence-start, .sugar-sequence-continue' ) : null;
+		const id = button ? button.dataset.sequenceId : '';
+
+		if ( ! button || ! ours( button ) || ! sequences[ id ] ) {
+			return;
+		}
+
+		event.preventDefault();
+
+		if ( button.classList.contains( 'sugar-sequence-continue' ) ) {
+			sequenceButtons( id, 'continue' ).forEach( ( one ) => {
+				one.disabled = true;
+			} );
+			nextStep( id );
+			return;
+		}
+
+		button.disabled = true;
+
+		tell( id, 'start' ).then(
+			() => {
+				sequences[ id ].done = {};
+				sequences[ id ].steps.forEach( ( step ) => {
+					document.querySelectorAll( '[data-sequence-step]' ).forEach( ( mark ) => {
+						if ( mark.dataset.sequenceStep === step ) {
+							mark.textContent = '';
+						}
+					} );
+				} );
+				nextStep( id );
+			},
+			() => {
+				button.disabled = false;
+			}
+		);
+	} );
 
 	document.addEventListener( 'click', ( event ) => {
 		const button = event.target.closest ? event.target.closest( '.sugar-sync-trigger' ) : null;
