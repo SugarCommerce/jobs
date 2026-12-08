@@ -71,6 +71,7 @@ final class Sync {
 		'title'              => '',
 		'button_label'       => '',
 		'button_class'       => 'button',
+		'confirm'            => '',
 		'container'          => '.wp-list-table',
 		'reload_on_complete' => true,
 		'chunk_size'         => 5,
@@ -149,6 +150,10 @@ final class Sync {
 	 *                                               Default "Sync".
 	 *     @type string          $button_class       The button's classes.
 	 *                                               Default `button`.
+	 *     @type string          $confirm            A question asked before
+	 *                                               the button starts it, for
+	 *                                               a sync that cannot be
+	 *                                               undone. Default none.
 	 *     @type string          $container          CSS selector the bar is
 	 *                                               put in front of. Default
 	 *                                               `.wp-list-table`.

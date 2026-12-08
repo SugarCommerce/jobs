@@ -527,6 +527,12 @@
 			return;
 		}
 
+		// A sync that cannot be undone asks first (`confirm`).
+		// eslint-disable-next-line no-alert -- One plain question before a job that cannot be undone.
+		if ( button.dataset.syncConfirm && ! window.confirm( button.dataset.syncConfirm ) ) {
+			return;
+		}
+
 		api.start( button.dataset.syncId, button.dataset.container );
 	} );
 }() );

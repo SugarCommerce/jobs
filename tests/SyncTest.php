@@ -520,6 +520,21 @@ final class SyncTest extends TestCase {
 	}
 
 	/**
+	 * A sync that cannot be undone puts its question on its button, and the
+	 * script asks it before starting; one that does not ask carries none.
+	 */
+	public function test_a_sync_that_asks_first_carries_its_question(): void {
+		$html = $this->sync( array( 'confirm' => 'Delete "every" test order?' ) )->button();
+
+		$this->assertStringContainsString( 'data-sync-confirm="Delete &quot;every&quot; test order?"', $html );
+		$this->assertStringNotContainsString( 'data-sync-confirm', $this->sync()->button() );
+
+		$script = (string) file_get_contents( dirname( __DIR__ ) . '/assets/js/sync.js' );
+
+		$this->assertStringContainsString( 'window.confirm( button.dataset.syncConfirm )', $script );
+	}
+
+	/**
 	 * A user who may not run the sync gets no button.
 	 */
 	public function test_no_button_without_the_capability(): void {

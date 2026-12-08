@@ -215,6 +215,10 @@ add_action( 'init', function () {
 Sync::get( 'shop_orders' )?->render_button();
 ```
 
+A sync that cannot be undone asks first: `'confirm' => __( 'Delete every
+test order? This cannot be undone.', 'myplugin' )` puts the question on its
+button, and the button starts nothing until it is answered OK.
+
 Register on `init`: the work is over REST, where `admin_init` never runs. A
 resuming sync writes its cursor before reading a page, so a closed browser
 reads that page again and no other -- the process callback must find what it

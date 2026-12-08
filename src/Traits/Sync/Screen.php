@@ -194,16 +194,20 @@ trait Screen {
 			return '';
 		}
 
-		$label = (string) ( $args['label'] ?? $this->config['button_label'] );
+		$label   = (string) ( $args['label'] ?? $this->config['button_label'] );
+		$confirm = trim( (string) ( $args['confirm'] ?? $this->config['confirm'] ) );
 
 		// No glyph in front of the label: core draws none on its own
 		// buttons, and the spinning state is core's .updating-message.
+		// A sync that asks first carries its question, for the script to
+		// ask before it starts (assets/js/sync.js).
 		return sprintf(
-			'<button type="button" class="%s sugar-sync-trigger" data-sync-id="%s" data-sync-build="%s" data-container="%s">%s</button>',
+			'<button type="button" class="%s sugar-sync-trigger" data-sync-id="%s" data-sync-build="%s" data-container="%s"%s>%s</button>',
 			esc_attr( (string) ( $args['class'] ?? $this->config['button_class'] ) ),
 			esc_attr( $this->id ),
 			esc_attr( self::script_handle() ),
 			esc_attr( (string) ( $args['container'] ?? $this->config['container'] ) ),
+			'' !== $confirm ? ' data-sync-confirm="' . esc_attr( $confirm ) . '"' : '',
 			esc_html( '' !== $label ? $label : __( 'Sync', 'sugarcommerce' ) )
 		);
 	}
