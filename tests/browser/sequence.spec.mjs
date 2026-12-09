@@ -2,7 +2,9 @@
  * A sequence in a real browser: Start tells the server a run begins, each
  * step's bar runs and its mark says Done before the next starts, a step
  * that fails swaps Start for Continue, and after the last the server is
- * told and the page reloads. The REST API is answered here.
+ * told and the page reloads; and a sync that asks before it starts asks
+ * in the page, starting nothing on no. The REST API is answered here,
+ * and the script is its build (assets/build/sync.js).
  *
  * Run:
  *   npm run test:browser
@@ -26,6 +28,7 @@ const drawn = JSON.parse(
 const SITE = 'https://example.test/';
 
 const page = `<!doctype html><html><head><meta charset="utf-8">
+<style>${ readFileSync( join( pkg, 'assets/build/sync.css' ), 'utf8' ) }</style>
 <style>${ readFileSync( join( pkg, 'assets/css/sync.css' ), 'utf8' ) }</style></head>
 <body><ul>${ [ 'import_products', 'import_orders' ]
 	.map(
@@ -34,6 +37,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8">
 	)
 	.join( '' ) }</ul>
 <p>${ drawn.buttons }</p>
+<div id="wipe_orders">${ drawn.asks }<div class="bar"></div></div>
 <script>${ drawn.inline.join( '\n' ) }</script>
 <script id="${ drawn.handle }-js" src="${ SITE }sync.js"></script>
 </body></html>`;
@@ -59,7 +63,10 @@ async function serve( browser, fail = {} ) {
 		if ( url.endsWith( 'sync.js' ) ) {
 			return route.fulfill( {
 				contentType: 'text/javascript',
-				body: readFileSync( join( pkg, 'assets/js/sync.js' ), 'utf8' ),
+				body: readFileSync(
+					join( pkg, 'assets/build/sync.js' ),
+					'utf8'
+				),
 			} );
 		}
 
@@ -146,4 +153,37 @@ test( 'a step that fails swaps Start for Continue, which goes on from it', async
 		'process:import_orders',
 		'sequence/finish',
 	] );
+} );
+
+test( 'a sync that asks first asks in the page, and starts only on yes', async ( {
+	page: browser,
+} ) => {
+	const asked = await serve( browser );
+	const dialog = browser.locator( 'dialog.sugarcommerce-dialog' );
+
+	await browser.goto( SITE );
+	await browser.click( '#wipe_orders .sugar-sync-trigger' );
+
+	await expect( dialog ).toBeVisible();
+	await expect( dialog.locator( 'h2' ) ).toHaveText(
+		'Delete every test order? This cannot be undone.'
+	);
+	await expect(
+		dialog.locator( '.sugarcommerce-dialog__accept' )
+	).toHaveText( 'Delete test orders' );
+	// The answer that loses nothing has the focus.
+	await expect(
+		dialog.locator( '.sugarcommerce-dialog__cancel' )
+	).toBeFocused();
+
+	await browser.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
+	expect( asked ).toEqual( [] );
+
+	await browser.click( '#wipe_orders .sugar-sync-trigger' );
+	await dialog.locator( '.sugarcommerce-dialog__accept' ).click();
+	await expect(
+		browser.locator( '#wipe_orders .sugar-sync-bar' )
+	).toContainText( 'Sync complete!' );
+	expect( asked ).toEqual( [ 'fetch:wipe_orders', 'process:wipe_orders' ] );
 } );

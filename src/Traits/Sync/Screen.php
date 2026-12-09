@@ -68,8 +68,12 @@ trait Screen {
 		$handle = self::script_handle();
 
 		if ( ! wp_script_is( $handle, 'registered' ) ) {
-			Assets::register_style( $handle, __FILE__, 'css/sync.css' );
-			Assets::register_script( $handle, __FILE__, 'js/sync.js' );
+			// The build carries the look of its questions (sugarcommerce/
+			// fields' dialog, bundled from the sibling at build time) in its
+			// own stylesheet, which the package's depends on.
+			Assets::register_style( $handle . '-dialog', __FILE__, 'build/sync.css' );
+			Assets::register_style( $handle, __FILE__, 'css/sync.css', [ $handle . '-dialog' ] );
+			Assets::register_built_script( $handle, __FILE__, 'sync' );
 
 			// This build's own entry in a registry keyed by script handle.
 			// Two plugins bundling this library each load their own copy of
@@ -141,7 +145,10 @@ trait Screen {
 			'fetching'      => __( 'Fetching…', 'sugarcommerce' ),
 			'syncing'       => __( 'Syncing…', 'sugarcommerce' ),
 			'cancel'        => __( 'Cancel', 'sugarcommerce' ),
-			'confirmCancel' => __( 'Cancel the current sync operation?', 'sugarcommerce' ),
+			'stopTitle'     => __( 'Stop this sync?', 'sugarcommerce' ),
+			'stopText'      => __( 'What it has done so far is kept.', 'sugarcommerce' ),
+			'stop'          => __( 'Stop', 'sugarcommerce' ),
+			'keepGoing'     => __( 'Keep going', 'sugarcommerce' ),
 			'cancelled'     => __( 'Sync cancelled.', 'sugarcommerce' ),
 			'complete'      => __( 'Sync complete!', 'sugarcommerce' ),
 			'created'       => __( 'created', 'sugarcommerce' ),
@@ -200,7 +207,7 @@ trait Screen {
 		// No glyph in front of the label: core draws none on its own
 		// buttons, and the spinning state is core's .updating-message.
 		// A sync that asks first carries its question, for the script to
-		// ask before it starts (assets/js/sync.js).
+		// ask before it starts (assets/js/sync.js, built to assets/build).
 		return sprintf(
 			'<button type="button" class="%s sugar-sync-trigger" data-sync-id="%s" data-sync-build="%s" data-container="%s"%s>%s</button>',
 			esc_attr( (string) ( $args['class'] ?? $this->config['button_class'] ) ),

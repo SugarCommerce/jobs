@@ -1,5 +1,5 @@
 /**
- * assets/js/sync.js's sequences in a jsdom page: Start tells the server a
+ * assets/js/sync.js's sequences, as built (assets/build/sync.js), in a jsdom page: Start tells the server a
  * run begins and runs each step as the one before completes, marking it
  * done; a step that stops swaps Start for Continue, which picks it up; and
  * after the last step, or a sync that ends it, the server is told and the
@@ -11,7 +11,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 const HANDLE = 'sugarcommerce-jobs-sync';
 const source = readFileSync(
-	resolve( __dirname, '../../assets/js/sync.js' ),
+	resolve( __dirname, '../../assets/build/sync.js' ),
 	'utf8'
 );
 

@@ -1,8 +1,9 @@
 <?php
 /**
- * A sequence of two syncs as the package draws it, for the browser test:
- * its buttons and the script's configuration, printed as JSON:
- * `{ "buttons": "...", "inline": [ "..." ], "handle": "..." }`.
+ * A sequence of two syncs as the package draws it, for the browser test,
+ * and a sync that asks before it starts: their buttons and the script's
+ * configuration, printed as JSON:
+ * `{ "buttons": "...", "asks": "...", "inline": [ "..." ], "handle": "..." }`.
  *
  * Run by sequence.spec.mjs with `php tests/browser/sequence.php`.
  *
@@ -30,6 +31,21 @@ foreach ( [ 'import_products' => 'Products', 'import_orders' => 'Orders' ] as $j
 	);
 }
 
+Sync::register(
+	'wipe_orders',
+	[
+		'title'            => 'Test orders',
+		'container'        => '#wipe_orders .bar',
+		'button_label'     => 'Delete test orders',
+		'confirm'          => 'Delete every test order? This cannot be undone.',
+		'data_callback'    => static fn(): array => [],
+		'process_callback' => static fn(): bool => true,
+	]
+);
+
+$jobs_asks = (string) Sync::get( 'wipe_orders' )?->button();
+Sync::get( 'wipe_orders' )?->enqueue();
+
 $jobs_buttons = Sync::sequence(
 	'shop_import',
 	[
@@ -44,6 +60,7 @@ $jobs_buttons = Sync::sequence(
 echo json_encode(
 	[
 		'buttons' => $jobs_buttons,
+		'asks'    => $jobs_asks,
 		'inline'  => $GLOBALS['jobs_inline'][ Sync::script_handle() ],
 		'handle'  => Sync::script_handle(),
 	]

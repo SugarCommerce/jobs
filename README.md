@@ -217,7 +217,10 @@ Sync::get( 'shop_orders' )?->render_button();
 
 A sync that cannot be undone asks first: `'confirm' => __( 'Delete every
 test order? This cannot be undone.', 'myplugin' )` puts the question on its
-button, and the button starts nothing until it is answered OK.
+button, and the button starts nothing until it is answered yes. It is asked
+in the page, not in the browser's box: sugarcommerce/fields' dialog, with yes
+in the button's own words. Cancel on a running sync asks the same way ("Stop
+this sync?", Stop or Keep going).
 
 Register on `init`: the work is over REST, where `admin_init` never runs. A
 resuming sync writes its cursor before reading a page, so a closed browser
@@ -303,7 +306,11 @@ and went, because WordPress and Action Scheduler already do them:
   needs a database lock takes MySQL's `GET_LOCK()`.
 
 Its script and stylesheet URLs come from `SugarCommerce\Plugin\Assets`, the
-one asset-URL helper of these packages.
+one asset-URL helper of these packages. The script is built
+(`npm run build`, from `assets/js/sync.js` to `assets/build/`, committed), with
+sugarcommerce/fields' dialog bundled from the sibling clone at build time --
+a development requirement, not a runtime one -- and its look in
+`assets/build/sync.css`.
 
 ## Security
 

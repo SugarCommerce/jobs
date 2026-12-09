@@ -29,9 +29,18 @@
  * last -- or a sync of its `finishAfter` -- the server is told it is over
  * and the page reloads.
  *
- * @package SugarCommerce\Jobs
+ * Its questions -- a sync that asks before it starts, and Cancel on a
+ * running one -- are asked in the page by sugarcommerce/fields' dialog
+ * module, bundled from the sibling package at build time with its look
+ * (assets/build/sync.css).
+ *
+ * @package
  * @since   1.0.0
  */
+
+import '../../../fields/assets/css/dialog.css';
+import { ask } from '../../../fields/assets/js/dialog/ask.js';
+
 ( function () {
 	'use strict';
 
@@ -79,7 +88,8 @@
 	 */
 	function esc( text ) {
 		const el = document.createElement( 'div' );
-		el.textContent = text == null ? '' : String( text );
+		el.textContent =
+			text === null || text === undefined ? '' : String( text );
 		return el.innerHTML;
 	}
 
@@ -90,7 +100,11 @@
 	 * @param {Object} detail What happened.
 	 */
 	function announce( name, detail ) {
-		document.dispatchEvent( new CustomEvent( 'sugar-sync:' + name, { detail: { ...detail, build: handle } } ) );
+		document.dispatchEvent(
+			new CustomEvent( 'sugar-sync:' + name, {
+				detail: { ...detail, build: handle },
+			} )
+		);
 	}
 
 	/**
@@ -110,7 +124,9 @@
 	 * @return {Element[]} The buttons.
 	 */
 	function triggers( id ) {
-		return Array.from( document.querySelectorAll( '.sugar-sync-trigger' ) ).filter(
+		return Array.from(
+			document.querySelectorAll( '.sugar-sync-trigger' )
+		).filter(
 			( button ) => button.dataset.syncId === id && ours( button )
 		);
 	}
@@ -140,7 +156,9 @@
 				.catch( () => ( {} ) )
 				.then( ( json ) => {
 					if ( ! response.ok ) {
-						throw new Error( json.message || config.i18n.syncFailed );
+						throw new Error(
+							json.message || config.i18n.syncFailed
+						);
 					}
 					return json;
 				} )
@@ -160,7 +178,11 @@
 
 			if ( ! config ) {
 				// eslint-disable-next-line no-console
-				console.error( '[SugarCommerce Jobs] Unknown sync:', id, handle );
+				console.error(
+					'[SugarCommerce Jobs] Unknown sync:',
+					id,
+					handle
+				);
 				return;
 			}
 
@@ -169,7 +191,10 @@
 
 			if ( ! target ) {
 				// eslint-disable-next-line no-console
-				console.error( '[SugarCommerce Jobs] Container not found:', selector );
+				console.error(
+					'[SugarCommerce Jobs] Container not found:',
+					selector
+				);
 				return;
 			}
 
@@ -186,7 +211,12 @@
 
 			let bar = target.previousElementSibling;
 
-			if ( ! bar || ! bar.classList.contains( 'sugar-sync-bar' ) || bar.dataset.syncId !== id || ! ours( bar ) ) {
+			if (
+				! bar ||
+				! bar.classList.contains( 'sugar-sync-bar' ) ||
+				bar.dataset.syncId !== id ||
+				! ours( bar )
+			) {
 				bar = this._createBar( id );
 				target.before( bar );
 			}
@@ -224,12 +254,12 @@
 		 * @private
 		 */
 		_fetchPage( bar, id, cursor, totals ) {
-			const config = configFor( id );
-
 			if ( cancelled[ id ] ) {
 				this._showCancelled( bar, id );
 				return;
 			}
+
+			const config = configFor( id );
 
 			this._title( bar, config.title + ' — ' + config.i18n.fetching );
 
@@ -244,7 +274,10 @@
 						totals.total = response.total;
 					}
 
-					this._title( bar, config.title + ' — ' + config.i18n.syncing );
+					this._title(
+						bar,
+						config.title + ' — ' + config.i18n.syncing
+					);
 
 					if ( ! response.fetched ) {
 						this._showComplete( bar, id, totals );
@@ -260,7 +293,13 @@
 						cursor: response.cursor,
 					} );
 				} )
-				.catch( ( error ) => this._showError( bar, id, error.message || config.i18n.syncFailed ) );
+				.catch( ( error ) =>
+					this._showError(
+						bar,
+						id,
+						error.message || config.i18n.syncFailed
+					)
+				);
 		},
 
 		/**
@@ -273,12 +312,12 @@
 		 * @private
 		 */
 		_processChunk( bar, id, totals, page ) {
-			const config = configFor( id );
-
 			if ( cancelled[ id ] ) {
 				this._showCancelled( bar, id );
 				return;
 			}
+
+			const config = configFor( id );
 
 			call( id, 'process', { sync_id: id } )
 				.then( ( response ) => {
@@ -287,7 +326,13 @@
 						return;
 					}
 
-					[ 'created', 'updated', 'skipped', 'failed', 'processed' ].forEach( ( key ) => {
+					[
+						'created',
+						'updated',
+						'skipped',
+						'failed',
+						'processed',
+					].forEach( ( key ) => {
 						totals[ key ] += response[ key ] || 0;
 					} );
 
@@ -297,7 +342,12 @@
 						}
 					} );
 
-					this._updateProgress( bar, id, totals, response.items || [] );
+					this._updateProgress(
+						bar,
+						id,
+						totals,
+						response.items || []
+					);
 
 					if ( ! response.page_done ) {
 						this._processChunk( bar, id, totals, page );
@@ -307,7 +357,13 @@
 						this._showComplete( bar, id, totals );
 					}
 				} )
-				.catch( ( error ) => this._showError( bar, id, error.message || config.i18n.syncFailed ) );
+				.catch( ( error ) =>
+					this._showError(
+						bar,
+						id,
+						error.message || config.i18n.syncFailed
+					)
+				);
 		},
 
 		/**
@@ -328,7 +384,9 @@
 			bar.innerHTML = [
 				'<div class="sugar-sync-header">',
 				'  <div class="sugar-sync-title"></div>',
-				'  <button type="button" class="sugar-sync-cancel">' + esc( config.i18n.cancel ) + '</button>',
+				'  <button type="button" class="sugar-sync-cancel">' +
+					esc( config.i18n.cancel ) +
+					'</button>',
 				'</div>',
 				'<div class="sugar-sync-progress">',
 				'  <div class="sugar-sync-track"><div class="sugar-sync-fill"></div></div>',
@@ -342,10 +400,17 @@
 
 			bar.addEventListener( 'click', ( event ) => {
 				if ( event.target.closest( '.sugar-sync-cancel' ) ) {
-					// eslint-disable-next-line no-alert
-					if ( window.confirm( config.i18n.confirmCancel ) ) {
-						this.cancel( id );
-					}
+					ask( {
+						title: config.i18n.stopTitle,
+						text: config.i18n.stopText,
+						accept: config.i18n.stop,
+						cancel: config.i18n.keepGoing,
+						danger: true,
+					} ).then( ( stop ) => {
+						if ( stop ) {
+							this.cancel( id );
+						}
+					} );
 				} else if ( event.target.closest( '.sugar-sync-dismiss' ) ) {
 					bar.classList.remove( 'is-active' );
 				}
@@ -394,7 +459,12 @@
 		_updateProgress( bar, id, totals, items ) {
 			const config = configFor( id );
 			const size = totals.total || totals.fetched || null;
-			const pct = size ? Math.min( 100, Math.round( ( totals.processed / size ) * 100 ) ) : 0;
+			const pct = size
+				? Math.min(
+						100,
+						Math.round( ( totals.processed / size ) * 100 )
+					)
+				: 0;
 
 			bar.querySelector( '.sugar-sync-fill' ).style.width = pct + '%';
 			bar.querySelector( '.sugar-sync-count' ).textContent = size
@@ -419,7 +489,11 @@
 		_showComplete( bar, id, totals ) {
 			const config = configFor( id );
 			const i18n = config.i18n;
-			const total = totals.created + totals.updated + totals.skipped + totals.failed;
+			const total =
+				totals.created +
+				totals.updated +
+				totals.skipped +
+				totals.failed;
 			const parts = [];
 
 			bar.classList.add( 'is-complete' );
@@ -432,16 +506,41 @@
 				}
 			} );
 
-			let html = '<span>' + esc( total + ' ' + i18n.items + ' ' + i18n.synced + ( parts.length ? ' — ' + parts.join( ', ' ) : '' ) + '.' ) + '</span>';
+			let html =
+				'<span>' +
+				esc(
+					total +
+						' ' +
+						i18n.items +
+						' ' +
+						i18n.synced +
+						( parts.length ? ' — ' + parts.join( ', ' ) : '' ) +
+						'.'
+				) +
+				'</span>';
 
 			if ( totals.failed > 0 ) {
-				const shown = totals.errors.slice( 0, 3 ).join( '; ' ) + ( totals.errors.length > 3 ? '...' : '' );
+				const shown =
+					totals.errors.slice( 0, 3 ).join( '; ' ) +
+					( totals.errors.length > 3 ? '...' : '' );
 
-				html += '<div class="sugar-sync-error-summary">' + esc( totals.failed + ' ' + i18n.failed + '.' + ( shown ? ' ' + shown : '' ) ) + '</div>';
+				html +=
+					'<div class="sugar-sync-error-summary">' +
+					esc(
+						totals.failed +
+							' ' +
+							i18n.failed +
+							'.' +
+							( shown ? ' ' + shown : '' )
+					) +
+					'</div>';
 			}
 
 			if ( false !== config.reload_on_complete ) {
-				html += '<span class="sugar-sync-reloading">' + esc( i18n.reloading ) + '</span>';
+				html +=
+					'<span class="sugar-sync-reloading">' +
+					esc( i18n.reloading ) +
+					'</span>';
 			}
 
 			bar.querySelector( '.sugar-sync-result' ).innerHTML = html;
@@ -497,8 +596,12 @@
 			bar.classList.add( 'is-error' );
 			this._title( bar, config.title );
 			bar.querySelector( '.sugar-sync-result' ).innerHTML =
-				'<span>' + esc( message ) + '</span>' +
-				'<button type="button" class="sugar-sync-dismiss">' + esc( config.i18n.dismiss ) + '</button>';
+				'<span>' +
+				esc( message ) +
+				'</span>' +
+				'<button type="button" class="sugar-sync-dismiss">' +
+				esc( config.i18n.dismiss ) +
+				'</button>';
 
 			this._enableTrigger( id );
 		},
@@ -562,7 +665,9 @@
 	 * @return {Element[]} The buttons.
 	 */
 	function sequenceButtons( id, kind ) {
-		return Array.from( document.querySelectorAll( '.sugar-sequence-' + kind ) ).filter(
+		return Array.from(
+			document.querySelectorAll( '.sugar-sequence-' + kind )
+		).filter(
 			( button ) => button.dataset.sequenceId === id && ours( button )
 		);
 	}
@@ -602,7 +707,9 @@
 	 * @return {string[]} The sequences' ids.
 	 */
 	function sequencesOf( sync, key ) {
-		return Object.keys( sequences ).filter( ( id ) => ( sequences[ id ][ key ] || [] ).includes( sync ) );
+		return Object.keys( sequences ).filter( ( id ) =>
+			( sequences[ id ][ key ] || [] ).includes( sync )
+		);
 	}
 
 	document.addEventListener( 'sugar-sync:complete', ( event ) => {
@@ -617,11 +724,13 @@
 		sequencesOf( sync, 'steps' ).forEach( ( id ) => {
 			sequences[ id ].done[ sync ] = true;
 
-			document.querySelectorAll( '[data-sequence-step]' ).forEach( ( mark ) => {
-				if ( mark.dataset.sequenceStep === sync ) {
-					mark.textContent = sequences[ id ].doneLabel || '';
-				}
-			} );
+			document
+				.querySelectorAll( '[data-sequence-step]' )
+				.forEach( ( mark ) => {
+					if ( mark.dataset.sequenceStep === sync ) {
+						mark.textContent = sequences[ id ].doneLabel || '';
+					}
+				} );
 
 			nextStep( id );
 		} );
@@ -653,7 +762,11 @@
 	document.addEventListener( 'sugar-sync:cancelled', stopped );
 
 	document.addEventListener( 'click', ( event ) => {
-		const button = event.target.closest ? event.target.closest( '.sugar-sequence-start, .sugar-sequence-continue' ) : null;
+		const button = event.target.closest
+			? event.target.closest(
+					'.sugar-sequence-start, .sugar-sequence-continue'
+				)
+			: null;
 		const id = button ? button.dataset.sequenceId : '';
 
 		if ( ! button || ! ours( button ) || ! sequences[ id ] ) {
@@ -676,11 +789,13 @@
 			() => {
 				sequences[ id ].done = {};
 				sequences[ id ].steps.forEach( ( step ) => {
-					document.querySelectorAll( '[data-sequence-step]' ).forEach( ( mark ) => {
-						if ( mark.dataset.sequenceStep === step ) {
-							mark.textContent = '';
-						}
-					} );
+					document
+						.querySelectorAll( '[data-sequence-step]' )
+						.forEach( ( mark ) => {
+							if ( mark.dataset.sequenceStep === step ) {
+								mark.textContent = '';
+							}
+						} );
 				} );
 				nextStep( id );
 			},
@@ -691,7 +806,9 @@
 	} );
 
 	document.addEventListener( 'click', ( event ) => {
-		const button = event.target.closest ? event.target.closest( '.sugar-sync-trigger' ) : null;
+		const button = event.target.closest
+			? event.target.closest( '.sugar-sync-trigger' )
+			: null;
 
 		// Another plugin's copy answers its own buttons.
 		if ( ! button || ! ours( button ) ) {
@@ -700,16 +817,30 @@
 
 		event.preventDefault();
 
-		if ( button.classList.contains( 'is-syncing' ) || ! button.dataset.syncId ) {
+		if (
+			button.classList.contains( 'is-syncing' ) ||
+			! button.dataset.syncId
+		) {
 			return;
 		}
 
-		// A sync that cannot be undone asks first (`confirm`).
-		// eslint-disable-next-line no-alert -- One plain question before a job that cannot be undone.
-		if ( button.dataset.syncConfirm && ! window.confirm( button.dataset.syncConfirm ) ) {
+		// A sync that cannot be undone asks first (`confirm`), yes in the
+		// button's own words.
+		if ( ! button.dataset.syncConfirm ) {
+			api.start( button.dataset.syncId, button.dataset.container );
+
 			return;
 		}
 
-		api.start( button.dataset.syncId, button.dataset.container );
+		ask( {
+			title: button.dataset.syncConfirm,
+			accept: button.textContent.trim(),
+			cancel: configFor( button.dataset.syncId ).i18n.cancel,
+			danger: true,
+		} ).then( ( yes ) => {
+			if ( yes ) {
+				api.start( button.dataset.syncId, button.dataset.container );
+			}
+		} );
 	} );
-}() );
+} )();

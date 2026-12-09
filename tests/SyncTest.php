@@ -531,7 +531,10 @@ final class SyncTest extends TestCase {
 
 		$script = (string) file_get_contents( dirname( __DIR__ ) . '/assets/js/sync.js' );
 
-		$this->assertStringContainsString( 'window.confirm( button.dataset.syncConfirm )', $script );
+		// Asked in the page, by sugarcommerce/fields' dialog, never the browser's box.
+		$this->assertStringContainsString( 'title: button.dataset.syncConfirm', $script );
+		$this->assertStringContainsString( "from '../../../fields/assets/js/dialog/ask.js'", $script );
+		$this->assertStringNotContainsString( 'window.confirm', $script );
 	}
 
 	/**
@@ -578,7 +581,8 @@ final class SyncTest extends TestCase {
 	}
 
 	/**
-	 * The assets are found where the library is, under the content folder.
+	 * The assets are found where the library is, under the content folder:
+	 * the script from its build.
 	 */
 	public function test_the_assets_are_served_from_where_the_library_is(): void {
 		$this->sync()->enqueue();
@@ -586,6 +590,10 @@ final class SyncTest extends TestCase {
 		$script = $GLOBALS['jobs_registered']['sugarcommerce-jobs-sync']['script'];
 
 		$this->assertStringStartsWith( 'https://example.test/wp-content/', $script );
-		$this->assertStringEndsWith( '/sugarcommerce/jobs/assets/js/sync.js', $script );
+		$this->assertStringEndsWith( '/sugarcommerce/jobs/assets/build/sync.js', $script );
+
+		// The look of its questions, built in beside it.
+		$this->assertStringEndsWith( '/sugarcommerce/jobs/assets/build/sync.css', $GLOBALS['jobs_registered']['sugarcommerce-jobs-sync-dialog']['style'] );
+		$this->assertStringEndsWith( '/sugarcommerce/jobs/assets/css/sync.css', $GLOBALS['jobs_registered']['sugarcommerce-jobs-sync']['style'] );
 	}
 }

@@ -2,12 +2,14 @@
   "name": "@sugarcommerce/jobs",
   "version": "1.0.0",
   "private": true,
-  "description": "The sync script's tests: unit (Vitest in jsdom) and browser (Playwright).",
+  "description": "The sync script, built to assets/build with @wordpress/scripts, and its tests: unit (Vitest in jsdom) and browser (Playwright).",
   "license": "GPL-2.0-or-later",
   "scripts": {
+    "build": "wp-scripts build sync=./assets/js/sync.js --output-path=assets/build",
+    "start": "wp-scripts start sync=./assets/js/sync.js --output-path=assets/build",
     "test:js": "wp-scripts test-unit-js",
-    "lint:js": "wp-scripts lint-js tests/js tests/browser",
-    "format:js": "wp-scripts format tests/js tests/browser",
+    "lint:js": "wp-scripts lint-js assets/js tests/js tests/browser",
+    "format:js": "wp-scripts format assets/js tests/js tests/browser",
     "test:browser": "playwright test --config tests/browser/playwright.config.mjs"
   },
   "devDependencies": {
