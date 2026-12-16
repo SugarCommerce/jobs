@@ -248,6 +248,39 @@ trait Bookings {
 	}
 
 	/**
+	 * Whether any of this group's actions has been due for longer than a
+	 * wait and has not run: WP-Cron switched off with nothing in its place,
+	 * a runner that keeps dying.
+	 *
+	 * For a health check. One id is read, so it costs the same for a
+	 * calendar of any size; a busy site's actions are always a little late,
+	 * so ask about an hour and not a minute.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param int $seconds How long is too long.
+	 *
+	 * @return bool False without Action Scheduler.
+	 */
+	public function is_late( int $seconds = 3600 ): bool {
+		if ( ! self::available() || ! function_exists( 'as_get_scheduled_actions' ) ) {
+			return false;
+		}
+
+		return [] !== (array) as_get_scheduled_actions(
+			[
+				'group'        => $this->group,
+				'status'       => 'pending',
+				'date'         => time() - max( 0, $seconds ),
+				'date_compare' => '<=',
+				'per_page'     => 1,
+				'orderby'      => 'none',
+			],
+			'ids'
+		);
+	}
+
+	/**
 	 * When an action is next due.
 	 *
 	 * @since 1.0.0

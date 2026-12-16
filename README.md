@@ -124,6 +124,10 @@ wakes every few minutes to look: a booking already sooner stands, a later one
 is moved, and the run books the next. A deferred job's is `defer_by( $hook,
 $id, $timestamp )`. Without Action Scheduler it is a WP-Cron single event.
 
+`$queue->is_late( HOUR_IN_SECONDS )` says whether one of the group's actions
+has been due for longer than that and has not run -- for a Site Health check,
+since nothing else says WP-Cron was switched off.
+
 A recurring job that is only sometimes wanted -- a sweep behind a setting --
 passes `'wanted' => fn(): bool => …`. While it says false nothing is booked,
 and a booking already made is taken out on the next admin or cron request.

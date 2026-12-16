@@ -354,4 +354,29 @@ final class BookingTest extends TestCase {
 
 		$this->assertFalse( $queue->schedule_recurring( 'myplugin_sweep' ) );
 	}
+
+	/**
+	 * A group is late when one of its own actions has waited too long past
+	 * its time -- not one that is not due, has run, or is another group's.
+	 */
+	public function test_a_group_is_late_when_nothing_runs_it(): void {
+		$queue = Scheduler::group( 'myplugin' );
+
+		$this->assertFalse( $queue->is_late() );
+
+		$queue->schedule( 'myplugin_later', [], time() + 60 );
+		$queue->schedule( 'myplugin_soon', [], time() - 600 );
+		Scheduler::group( 'another' )->schedule( 'another_job', [], time() - 7200 );
+
+		$this->assertFalse( $queue->is_late() );
+		$this->assertTrue( $queue->is_late( 300 ) );
+
+		$queue->schedule( 'myplugin_old', [], time() - 3700 );
+
+		$this->assertTrue( $queue->is_late() );
+
+		jobs_run_action( end( $GLOBALS['as_actions'] )['id'] );
+
+		$this->assertFalse( $queue->is_late() );
+	}
 }
