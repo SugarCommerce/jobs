@@ -568,6 +568,11 @@ if ( ! function_exists( '__' ) ) {
  * running (`in-progress`), the next-action answer says `true` for it in
  * place of a date, and unscheduling takes out waiting (`pending`) ones
  * only. jobs_run_action() runs one as its runner does.
+ *
+ * An action it will not store -- arguments longer than 8,000 characters as
+ * JSON, or whatever `$GLOBALS['as_refuses']( $timestamp )` says -- is
+ * answered with a 0, as the real one answers. `$GLOBALS['as_answers']` is
+ * what a stand-in in a plugin's tests gives in place of an id.
  */
 if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_single_action' ) ) {
 	function as_schedule_single_action( $timestamp, $hook, $args = [], $group = '', $unique = false, $priority = 10 ) {
@@ -578,7 +583,11 @@ if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_s
 		return as_test_add( $timestamp, $interval, $hook, $args, $group );
 	}
 
-	function as_test_add( $timestamp, $interval, $hook, $args, $group ): int {
+	function as_test_add( $timestamp, $interval, $hook, $args, $group ) {
+		if ( strlen( (string) json_encode( $args ) ) > 8000 || ( isset( $GLOBALS['as_refuses'] ) && ( $GLOBALS['as_refuses'] )( $timestamp ) ) ) {
+			return $GLOBALS['as_refusal'] ?? 0;
+		}
+
 		$GLOBALS['as_next_id'] = ( $GLOBALS['as_next_id'] ?? 0 ) + 1;
 
 		$GLOBALS['as_actions'][] = [
@@ -591,7 +600,7 @@ if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_s
 			'status'    => 'pending',
 		];
 
-		return $GLOBALS['as_next_id'];
+		return array_key_exists( 'as_answers', $GLOBALS ) ? $GLOBALS['as_answers'] : $GLOBALS['as_next_id'];
 	}
 
 	function as_test_matches( array $action, $hook, $args, $group ): bool {
@@ -691,6 +700,46 @@ if ( ! getenv( 'WITHOUT_ACTION_SCHEDULER' ) && ! function_exists( 'as_schedule_s
 			)
 		);
 	}
+
+	/**
+	 * The store, which cancels one action by its id. None when
+	 * `$GLOBALS['as_storeless']`: a stand-in that has only the functions.
+	 */
+	final class ActionScheduler {
+
+		/**
+		 * The store.
+		 *
+		 * @return object
+		 */
+		public static function store(): object {
+			if ( ! empty( $GLOBALS['as_storeless'] ) ) {
+				return new stdClass();
+			}
+
+			return new class() {
+
+				/**
+				 * Cancel an action.
+				 *
+				 * @param int $id Its id.
+				 *
+				 * @return void
+				 * @throws InvalidArgumentException When it has gone.
+				 */
+				public function cancel_action( $id ): void {
+					$index = array_search( (int) $id, array_column( $GLOBALS['as_actions'], 'id' ), true );
+
+					if ( false === $index ) {
+						throw new InvalidArgumentException( "No action {$id}." );
+					}
+
+					// Off the list, as as_unschedule_all_actions() takes them.
+					array_splice( $GLOBALS['as_actions'], (int) $index, 1 );
+				}
+			};
+		}
+	}
 }
 
 /**
@@ -763,6 +812,9 @@ function jobs_reset(): void {
 	$GLOBALS['cron_queue']           = [];
 	$GLOBALS['as_actions']           = [];
 	$GLOBALS['as_next_id']           = 0;
+
+	unset( $GLOBALS['as_refuses'], $GLOBALS['as_refusal'], $GLOBALS['as_answers'], $GLOBALS['as_storeless'] );
+
 	$GLOBALS['wpdb']                 = new Jobs_Test_Wpdb();
 
 	\SugarCommerce\Dates\Clock::reset();

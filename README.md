@@ -113,6 +113,10 @@ inside the request that queued it; `later()`, `once()`, recurring and local-time
 jobs do nothing and return false -- except a recurring job declared with
 `'cron' => true`, which is booked on WP-Cron at the same interval instead,
 and taken back off WP-Cron once Action Scheduler is there.
+`schedule()`, `later()`, `once()` and `by()` also return false when Action
+Scheduler refuses the action -- it stores no arguments longer than 8,000
+characters as JSON, and says so in the error log only. A booking `by()` would
+have moved then stays where it was.
 
 Work that falls due at a moment the data says -- the next reminder, the end
 of a sale -- is booked for that moment with `by()`, not found by a job that

@@ -175,6 +175,79 @@ trait Bookings {
 	}
 
 	/**
+	 * The same action's waiting bookings, whenever they are for.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string            $hook The action.
+	 * @param array<int, mixed> $args Its arguments.
+	 *
+	 * @return array<int, int> Their ids.
+	 */
+	private function waiting_ids( string $hook, array $args ): array {
+		$found = as_get_scheduled_actions(
+			[
+				'hook'     => $hook,
+				'args'     => $args,
+				'group'    => $this->group,
+				'status'   => 'pending',
+				'per_page' => 100,
+				'orderby'  => 'none',
+			],
+			'ids'
+		);
+
+		return array_map( 'intval', array_values( (array) $found ) );
+	}
+
+	/**
+	 * Take bookings out of the calendar by their ids.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param array<int, int> $ids The actions.
+	 *
+	 * @return bool False when there is no store to cancel them in.
+	 */
+	private static function cancel( array $ids ): bool {
+		$store = class_exists( \ActionScheduler::class ) ? \ActionScheduler::store() : null;
+
+		if ( null === $store || ! method_exists( $store, 'cancel_action' ) ) {
+			return false;
+		}
+
+		foreach ( $ids as $id ) {
+			try {
+				$store->cancel_action( $id );
+			} catch ( \Exception $gone ) {
+				// Cleaned up by another process meanwhile: gone either way.
+				unset( $gone );
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether Action Scheduler stored an action it was given.
+	 *
+	 * It answers with the action's id, and with 0 when it could not -- for
+	 * arguments longer than 8,000 characters as JSON, before its store is
+	 * ready, on a database error -- with no more than a line in the error
+	 * log. Only a 0 or a false is a refusal: a stand-in in a plugin's tests
+	 * may answer nothing at all.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param mixed $id What it answered.
+	 *
+	 * @return bool
+	 */
+	private static function stored( mixed $id ): bool {
+		return 0 !== $id && false !== $id;
+	}
+
+	/**
 	 * When an action is next due.
 	 *
 	 * @since 1.0.0

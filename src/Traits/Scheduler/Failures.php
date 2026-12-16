@@ -125,8 +125,8 @@ trait Failures {
 	 * @param array<int, mixed> $args  What it is handed.
 	 * @param int               $delay Seconds to wait first.
 	 *
-	 * @return bool False without a scheduler: the caller decides what
-	 *              running it now would mean.
+	 * @return bool False without a scheduler, or when it refused the action:
+	 *              the caller decides what running it now would mean.
 	 */
 	public function later( string $hook, array $args = [], int $delay = 0 ): bool {
 		return $this->schedule( $hook, $args, Clock::time() + max( 0, $delay ) );

@@ -273,7 +273,8 @@ final class LocalJob {
 	 *
 	 * @param string $key Which.
 	 *
-	 * @return bool False without a scheduler, or for a key with no rule.
+	 * @return bool False without a scheduler, when it refused the booking, or
+	 *              for a key with no rule.
 	 * @since 1.0.0
 	 */
 	public function book( string $key ): bool {

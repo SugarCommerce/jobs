@@ -33,16 +33,15 @@ trait Scheduling {
 	 * @param array<int, mixed> $args      What it is handed.
 	 * @param int               $timestamp When.
 	 *
-	 * @return bool False without a scheduler.
+	 * @return bool False without a scheduler, or when it refused the action:
+	 *              arguments longer than 8,000 characters as JSON, say.
 	 */
 	public function schedule( string $hook, array $args, int $timestamp ): bool {
 		if ( ! self::available() ) {
 			return false;
 		}
 
-		as_schedule_single_action( $timestamp, $hook, $args, $this->group );
-
-		return true;
+		return self::stored( as_schedule_single_action( $timestamp, $hook, $args, $this->group ) );
 	}
 
 	/**
@@ -62,7 +61,7 @@ trait Scheduling {
 	 * @param array<int, mixed> $args  What it is handed, and matched on.
 	 * @param int               $delay Seconds to wait first.
 	 *
-	 * @return bool False without a scheduler.
+	 * @return bool False without a scheduler, or when it refused the action.
 	 */
 	public function once( string $hook, array $args = [], int $delay = 0 ): bool {
 		if ( ! self::available() ) {
@@ -73,9 +72,7 @@ trait Scheduling {
 			return true;
 		}
 
-		as_schedule_single_action( Clock::time() + max( 0, $delay ), $hook, $args, $this->group );
-
-		return true;
+		return $this->schedule( $hook, $args, Clock::time() + max( 0, $delay ) );
 	}
 
 	/**
@@ -110,13 +107,23 @@ trait Scheduling {
 				return true;
 			}
 
-			// One waiting for later, if there is one: unscheduling takes
-			// out waiting actions only.
+			// Booked before the one waiting for later is taken out, if there
+			// is one: refused, the later one still stands.
+			$later = $this->waiting_ids( $hook, $args );
+
+			if ( ! $this->schedule( $hook, $args, $timestamp ) ) {
+				return false;
+			}
+
+			if ( [] === $later || self::cancel( $later ) ) {
+				return true;
+			}
+
+			// No store to cancel one in, only the functions: both go, and
+			// this one is booked again.
 			$this->unschedule( $hook, $args );
 
-			as_schedule_single_action( $timestamp, $hook, $args, $this->group );
-
-			return true;
+			return $this->schedule( $hook, $args, $timestamp );
 		}
 
 		$next = wp_next_scheduled( $hook, $args );
@@ -300,9 +307,7 @@ trait Scheduling {
 				return true;
 			}
 
-			as_schedule_recurring_action( Clock::time() + $job['first'], $job['interval'], $hook, $job['args'], $this->group );
-
-			return true;
+			return self::stored( as_schedule_recurring_action( Clock::time() + $job['first'], $job['interval'], $hook, $job['args'], $this->group ) );
 		}
 
 		if ( ! $job['cron'] ) {

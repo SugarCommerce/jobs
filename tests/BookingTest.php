@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace SugarCommerce\Jobs\Tests;
 
 use SugarCommerce\Jobs\Scheduler;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -223,5 +224,134 @@ final class BookingTest extends TestCase {
 		// No id, no job.
 		$this->assertFalse( $queue->defer_by( 'myplugin_resume', 0, $now ) );
 		$this->assertFalse( $queue->defer_by( 'myplugin_resume', '', $now ) );
+	}
+
+	/**
+	 * Action Scheduler stores no arguments longer than 8,000 characters as
+	 * JSON: it answers 0 and writes to the error log. That is not booked,
+	 * and saying it was left a delivery "waiting" for ever.
+	 */
+	public function test_an_action_too_long_to_store_is_not_booked(): void {
+		$queue = Scheduler::group( 'myplugin' );
+		$long  = [ str_repeat( 'x', 8001 ) ];
+
+		$this->assertFalse( $queue->schedule( 'myplugin_deliver', $long, time() ), 'schedule()' );
+		$this->assertFalse( $queue->later( 'myplugin_deliver', $long ), 'later()' );
+		$this->assertFalse( $queue->once( 'myplugin_deliver', $long ), 'once()' );
+		$this->assertFalse( $queue->by( 'myplugin_deliver', $long, time() ), 'by()' );
+		$this->assertSame( [], $this->waiting( 'myplugin_deliver' ) );
+
+		$this->assertTrue( $queue->schedule( 'myplugin_deliver', [ 'short' ], time() ) );
+	}
+
+	/**
+	 * A 0 and a false are refusals; anything else is booked, null included:
+	 * a stand-in in a plugin's own tests may answer nothing at all.
+	 *
+	 * @param mixed $answer What comes back for an action stored.
+	 */
+	#[DataProvider( 'answers' )]
+	public function test_any_other_answer_is_booked( mixed $answer ): void {
+		$queue = Scheduler::group( 'myplugin' );
+
+		$GLOBALS['as_answers'] = $answer;
+
+		$this->assertTrue( $queue->schedule( 'myplugin_a', [], time() ) );
+		$this->assertTrue( $queue->once( 'myplugin_b' ) );
+		$this->assertTrue( $queue->by( 'myplugin_c', [], time() ) );
+	}
+
+	/**
+	 * @return array<string, array{0: mixed}>
+	 */
+	public static function answers(): array {
+		return [
+			'an id'     => [ 12 ],
+			'nothing'   => [ null ],
+			'a string'  => [ '12' ],
+			'true'      => [ true ],
+		];
+	}
+
+	public function test_a_false_is_a_refusal_too(): void {
+		$queue = Scheduler::group( 'myplugin' );
+
+		$GLOBALS['as_refuses'] = static fn(): bool => true;
+		$GLOBALS['as_refusal'] = false;
+
+		$this->assertFalse( $queue->schedule( 'myplugin_a', [], time() ) );
+		$this->assertFalse( $queue->once( 'myplugin_a' ) );
+		$this->assertFalse( $queue->by( 'myplugin_a', [], time() ) );
+	}
+
+	/**
+	 * A sooner booking that is refused leaves the later one where it was:
+	 * late is better than never.
+	 */
+	public function test_by_keeps_the_later_booking_when_the_sooner_is_refused(): void {
+		$queue = Scheduler::group( 'myplugin' );
+		$now   = time();
+
+		$queue->by( 'myplugin_due', [], $now + DAY_IN_SECONDS );
+
+		$GLOBALS['as_refuses'] = static fn(): bool => true;
+
+		$this->assertFalse( $queue->by( 'myplugin_due', [], $now + 60 ) );
+		$this->assertCount( 1, $this->waiting( 'myplugin_due' ), 'The later booking went, and nothing came in its place.' );
+		$this->assertSame( $now + DAY_IN_SECONDS, $this->waiting( 'myplugin_due' )[0]['timestamp'] );
+
+		unset( $GLOBALS['as_refuses'] );
+
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 60 ) );
+		$this->assertCount( 1, $this->waiting( 'myplugin_due' ) );
+		$this->assertSame( $now + 60, $this->waiting( 'myplugin_due' )[0]['timestamp'] );
+	}
+
+	/**
+	 * Every later booking goes, and nothing else's.
+	 */
+	public function test_by_takes_out_only_its_own_later_bookings(): void {
+		$queue = Scheduler::group( 'myplugin' );
+		$now   = time();
+
+		$queue->schedule( 'myplugin_due', [ 1 ], $now + DAY_IN_SECONDS );
+		$queue->schedule( 'myplugin_due', [ 1 ], $now + WEEK_IN_SECONDS );
+		$queue->schedule( 'myplugin_due', [ 2 ], $now + DAY_IN_SECONDS );
+
+		$this->assertTrue( $queue->by( 'myplugin_due', [ 1 ], $now + 60 ) );
+		$this->assertSame(
+			[ [ [ 2 ], $now + DAY_IN_SECONDS ], [ [ 1 ], $now + 60 ] ],
+			array_map( static fn( array $action ): array => [ $action['args'], $action['timestamp'] ], $this->waiting( 'myplugin_due' ) )
+		);
+	}
+
+	/**
+	 * A stand-in with Action Scheduler's functions and no store to cancel
+	 * one action in, as a plugin's tests have: the later one still goes.
+	 */
+	public function test_by_moves_a_later_booking_without_a_store(): void {
+		$queue = Scheduler::group( 'myplugin' );
+		$now   = time();
+
+		$GLOBALS['as_storeless'] = true;
+
+		$queue->by( 'myplugin_due', [], $now + DAY_IN_SECONDS );
+
+		$this->assertTrue( $queue->by( 'myplugin_due', [], $now + 60 ) );
+		$this->assertCount( 1, $this->waiting( 'myplugin_due' ) );
+		$this->assertSame( $now + 60, $this->waiting( 'myplugin_due' )[0]['timestamp'] );
+	}
+
+	/**
+	 * A recurring job says whether it is in the calendar.
+	 */
+	public function test_a_recurring_job_refused_is_not_in_the_calendar(): void {
+		$queue = Scheduler::group( 'myplugin' );
+
+		$queue->recurring( 'myplugin_sweep', HOUR_IN_SECONDS, static fn(): bool => true );
+
+		$GLOBALS['as_refuses'] = static fn(): bool => true;
+
+		$this->assertFalse( $queue->schedule_recurring( 'myplugin_sweep' ) );
 	}
 }
