@@ -1,6 +1,6 @@
 {
   "name": "sugarcommerce/jobs",
-  "description": "Background work for a WordPress plugin: Action Scheduler jobs that are deferred, retried, recurring or due at a local time, incoming webhooks handled once, and batch syncs with a progress bar that carry on where they stopped.",
+  "description": "Background jobs for WordPress plugins: cron, Action Scheduler and queues.",
   "type": "library",
   "license": "GPL-2.0-or-later",
   "homepage": "https://github.com/sugarcommerce/jobs",
