@@ -41,14 +41,28 @@
     },
     {
       "type": "path",
-      "url": "../security",
+      "url": "../text",
       "options": {
         "symlink": false
       }
     },
     {
       "type": "path",
-      "url": "../text",
+      "url": "../encryption",
+      "options": {
+        "symlink": false
+      }
+    },
+    {
+      "type": "path",
+      "url": "../media",
+      "options": {
+        "symlink": false
+      }
+    },
+    {
+      "type": "path",
+      "url": "../support",
       "options": {
         "symlink": false
       }
