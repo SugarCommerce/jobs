@@ -1,9 +1,10 @@
 name: CI
 
 # The same file in every SugarCommerce package. What differs between them --
-# sibling packages, a WordPress test site, JavaScript tests, documentation
-# checks -- is read from composer.json, so a step a package does not need
-# says so and passes.
+# sibling packages, system tools and validators, a WordPress test site,
+# scripts to build and test, documentation checks -- is read from
+# composer.json and package.json, so a step a package does not need says so
+# and passes.
 
 on:
   push:
@@ -60,6 +61,33 @@ jobs:
       # No --prefer-dist: it overrides config.preferred-install.
       - name: Install dependencies
         run: composer install --no-progress --no-interaction
+
+      # Command-line tools a suite reads its own output back with -- for a
+      # PDF, poppler's pdftotext and pdffonts, and qpdf -- listed in
+      # composer.json under extra.ci.apt, so a package that needs none
+      # installs none. A suite that finds one missing in CI fails rather
+      # than skipping its strictest checks.
+      - name: System packages
+        run: |
+          packages="$(jq -r '(.extra.ci.apt // []) | join(" ")' composer.json)"
+          if [ -z "$packages" ]; then
+            echo 'None needed.'
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends $packages
+
+      # Reference validators a suite marks its output with -- for a PDF,
+      # veraPDF and the Factur-X schema and Schematron -- fetched by the
+      # package's own `validators` script, so a package that needs none
+      # fetches none. Java and Python come with the runner.
+      - name: Validators
+        run: |
+          if ! jq -e '.scripts["validators"]' composer.json > /dev/null; then
+            echo 'No validators script.'
+            exit 0
+          fi
+          composer validators
 
       # A suite built on wp-phpunit runs against real WordPress and a real
       # database: what it tests is what MySQL actually does.
@@ -133,8 +161,9 @@ jobs:
           npm ci --no-audit --no-fund
           npm run lint:js
 
-          # A package whose scripts are only its tests (jobs, load-more)
-          # still needs the install above for test:js, and has no build.
+          # A package whose scripts are only linted and tested, not built
+          # (dates, jobs, load-more), still needs the install above for
+          # test:js, and has no build.
           if ! jq -e '.scripts.build' package.json > /dev/null; then
             echo 'No build script: nothing to build.'
             exit 0

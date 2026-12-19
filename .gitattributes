@@ -7,13 +7,17 @@
 # a test suite full of stubbed core functions is not what anyone wants found
 # in there.
 #
-# src/, assets/, templates/, data/, composer.json and the README ship.
-# Everything that only matters while working on the library does not.
+# The same file in every SugarCommerce package: a line for something a
+# package does not have costs nothing. What one package alone needs comes
+# last. src/, assets/, templates/, data/, composer.json, the README and the
+# licence ship. Everything that only matters while working on the library
+# does not.
 
 # The suite, and the stubbed core functions it runs against
 /tests export-ignore
 /phpunit.xml export-ignore
 /phpunit.xml.dist export-ignore
+/phpunit-*.xml.dist export-ignore
 /.phpunit.result.cache export-ignore
 /.phpunit.cache export-ignore
 
@@ -25,6 +29,19 @@
 /phpcs.xml.dist export-ignore
 /phpcs-format.xml.dist export-ignore
 /phpstan.neon export-ignore
+
+# The scripts' toolchain. The sources (assets/js) and the build (assets/build)
+# ship; what builds and tests them does not.
+/package.json export-ignore
+/package-lock.json export-ignore
+/node_modules export-ignore
+/webpack.config.js export-ignore
+/vitest.config.mjs export-ignore
+/eslint.config.cjs export-ignore
+/.prettierrc.js export-ignore
+/.prettierignore export-ignore
+/test-results export-ignore
+/playwright-report export-ignore
 
 # Repository furniture
 /.gitattributes export-ignore
@@ -45,14 +62,3 @@
 # through these same rules -- without this, a plugin built from a local clone
 # copies the library's phpunit and phpcs into its vendor-prefixed folder.
 /vendor export-ignore
-
-# The scripts' toolchain and tests. The script (assets/js) ships; what
-# tests it does not.
-/node_modules export-ignore
-/package.json export-ignore
-/package-lock.json export-ignore
-/vitest.config.mjs export-ignore
-/eslint.config.cjs export-ignore
-/.prettierrc.js export-ignore
-/test-results export-ignore
-/playwright-report export-ignore

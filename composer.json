@@ -3,7 +3,7 @@
   "description": "Background jobs for WordPress plugins: cron, Action Scheduler and queues.",
   "type": "library",
   "license": "GPL-2.0-or-later",
-  "homepage": "https://github.com/sugarcommerce/jobs",
+  "homepage": "https://github.com/SugarCommerce/jobs",
   "authors": [
     {
       "name": "David Sherlock",
@@ -75,8 +75,8 @@
   "minimum-stability": "dev",
   "prefer-stable": true,
   "support": {
-    "issues": "https://github.com/sugarcommerce/jobs/issues",
-    "source": "https://github.com/sugarcommerce/jobs"
+    "issues": "https://github.com/SugarCommerce/jobs/issues",
+    "source": "https://github.com/SugarCommerce/jobs"
   },
   "keywords": [
     "wordpress",
