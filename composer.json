@@ -66,6 +66,13 @@
       "options": {
         "symlink": false
       }
+    },
+    {
+      "type": "path",
+      "url": "../display",
+      "options": {
+        "symlink": false
+      }
     }
   ],
   "require": {
