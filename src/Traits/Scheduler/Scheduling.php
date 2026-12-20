@@ -411,7 +411,9 @@ trait Scheduling {
 	 * Take an action out of the calendar.
 	 *
 	 * Exactly these arguments: Action Scheduler matches them as written,
-	 * so an empty list is only the actions queued with none.
+	 * so an empty list is only the actions queued with none. WP-Cron too,
+	 * where by() and a `cron` job's defer() book in Action Scheduler's
+	 * place when it is missing -- or was, when they were booked.
 	 *
 	 * @since 1.0.0
 	 *
@@ -424,6 +426,8 @@ trait Scheduling {
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {
 			as_unschedule_all_actions( $hook, $args, $this->group );
 		}
+
+		wp_clear_scheduled_hook( $hook, $args );
 	}
 
 	/**

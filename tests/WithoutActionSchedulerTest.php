@@ -105,6 +105,26 @@ final class WithoutActionSchedulerTest extends TestCase {
 	}
 
 	/**
+	 * What was booked on WP-Cron in Action Scheduler's place comes out of
+	 * the calendar the same way: exactly those arguments, nothing else.
+	 */
+	public function test_a_job_booked_on_wp_cron_can_be_unscheduled(): void {
+		$queue = Scheduler::group( 'myplugin' );
+
+		$queue->job( 'myplugin_push', static fn() => null, [ 'cron' => true ] );
+		$queue->defer( 'myplugin_push', 12 );
+		$queue->defer( 'myplugin_push', 13 );
+		$queue->by( 'myplugin_due', [ 'a' ], time() + 60 );
+
+		$queue->unschedule( 'myplugin_push', [ 12, 1 ] );
+		$queue->unschedule( 'myplugin_due', [ 'a' ] );
+
+		$this->assertFalse( wp_next_scheduled( 'myplugin_push', [ 12, 1 ] ) );
+		$this->assertFalse( wp_next_scheduled( 'myplugin_due', [ 'a' ] ) );
+		$this->assertNotFalse( wp_next_scheduled( 'myplugin_push', [ 13, 1 ] ), 'Another id stays booked.' );
+	}
+
+	/**
 	 * A job nobody declared has nothing to run, and nothing breaks.
 	 */
 	public function test_an_undeclared_job_does_nothing(): void {
