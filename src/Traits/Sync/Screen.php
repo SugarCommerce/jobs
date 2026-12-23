@@ -155,6 +155,7 @@ trait Screen {
 			'updated'       => __( 'updated', 'sugarcommerce' ),
 			'skipped'       => __( 'skipped', 'sugarcommerce' ),
 			'failed'        => __( 'failed', 'sugarcommerce' ),
+			'item'          => __( 'item', 'sugarcommerce' ),
 			'items'         => __( 'items', 'sugarcommerce' ),
 			'synced'        => __( 'synced', 'sugarcommerce' ),
 			'of'            => __( 'of', 'sugarcommerce' ),

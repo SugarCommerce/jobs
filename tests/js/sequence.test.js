@@ -130,6 +130,29 @@ const reloaded = ( times = 1 ) =>
 	vi.waitFor( () => expect( reloads ).toBe( times ) );
 
 describe( 'a sequence', () => {
+	test( 'a step is drawn as part of its row, and says only what failed', async () => {
+		answers[ 'process:import_orders' ] = {
+			failed: 1,
+			processed: 1,
+			page_done: true,
+			items: [ { name: 'Two', status: 'failed', error: 'No price' } ],
+		};
+		page();
+		document.querySelector( '.sugar-sequence-start' ).click();
+
+		await reloaded();
+
+		const [ products, orders ] = document.querySelectorAll(
+			'.sugar-sync-bar.is-step.is-complete'
+		);
+
+		expect( products.classList.contains( 'has-failures' ) ).toBe( false );
+		expect( orders.classList.contains( 'has-failures' ) ).toBe( true );
+		expect(
+			orders.querySelector( '.sugar-sync-error-summary' ).textContent
+		).toContain( 'Two: No price' );
+	} );
+
 	test( 'Start runs every step in turn, then tells the server and reloads', async () => {
 		page();
 		document.querySelector( '.sugar-sequence-start' ).click();

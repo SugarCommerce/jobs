@@ -377,7 +377,11 @@ import { ask } from '../../../fields/assets/js/dialog/ask.js';
 			const config = configFor( id );
 			const bar = document.createElement( 'div' );
 
-			bar.className = 'sugar-sync-bar';
+			// A step's row names it already and is marked done: the bar is
+			// drawn as part of the row, and goes once the step has worked.
+			bar.className =
+				'sugar-sync-bar' +
+				( sequencesOf( id, 'steps' ).length ? ' is-step' : '' );
 			bar.dataset.syncId = id;
 			bar.dataset.syncBuild = handle;
 			bar.setAttribute( 'role', 'status' );
@@ -427,7 +431,7 @@ import { ask } from '../../../fields/assets/js/dialog/ask.js';
 		 * @private
 		 */
 		_resetBar( bar, config ) {
-			bar.classList.remove( 'is-complete', 'is-error' );
+			bar.classList.remove( 'is-complete', 'is-error', 'has-failures' );
 			bar.classList.add( 'is-active' );
 			this._title( bar, config.title + ' — ' + config.i18n.fetching );
 			bar.querySelector( '.sugar-sync-fill' ).style.width = '0%';
@@ -497,6 +501,7 @@ import { ask } from '../../../fields/assets/js/dialog/ask.js';
 			const parts = [];
 
 			bar.classList.add( 'is-complete' );
+			bar.classList.toggle( 'has-failures', totals.failed > 0 );
 			bar.querySelector( '.sugar-sync-fill' ).style.width = '100%';
 			this._title( bar, config.title + ' — ' + i18n.complete );
 
@@ -507,11 +512,11 @@ import { ask } from '../../../fields/assets/js/dialog/ask.js';
 			} );
 
 			let html =
-				'<span>' +
+				'<span class="sugar-sync-summary">' +
 				esc(
 					total +
 						' ' +
-						i18n.items +
+						( 1 === total ? i18n.item : i18n.items ) +
 						' ' +
 						i18n.synced +
 						( parts.length ? ' — ' + parts.join( ', ' ) : '' ) +
